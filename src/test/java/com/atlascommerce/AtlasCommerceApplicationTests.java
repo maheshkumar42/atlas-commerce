@@ -15,27 +15,34 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 @Import(TestcontainersConfiguration.class)
 class AtlasCommerceApplicationTests {
 
-  @Autowired
-  private MockMvcTester mvc;
+  @Autowired private MockMvcTester mvc;
 
-  @Autowired
-  private JdbcClient jdbc;
+  @Autowired private JdbcClient jdbc;
 
   @Test
   void healthEndpointReportsUp() {
     assertThat(mvc.get().uri("/actuator/health"))
         .hasStatusOk()
-        .bodyJson().extractingPath("$.status").isEqualTo("UP");
+        .bodyJson()
+        .extractingPath("$.status")
+        .isEqualTo("UP");
   }
 
   @Test
   void migrationsCreateOneSchemaPerModule() {
-    var schemas = jdbc.sql("SELECT schema_name FROM information_schema.schemata")
-        .query(String.class)
-        .list();
+    var schemas =
+        jdbc.sql("SELECT schema_name FROM information_schema.schemata").query(String.class).list();
 
-    assertThat(schemas).contains(
-        "identity", "catalog", "inventory", "cart", "orders",
-        "payments", "fulfillment", "notifications", "reporting");
+    assertThat(schemas)
+        .contains(
+            "identity",
+            "catalog",
+            "inventory",
+            "cart",
+            "orders",
+            "payments",
+            "fulfillment",
+            "notifications",
+            "reporting");
   }
 }
