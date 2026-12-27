@@ -1,0 +1,86 @@
+# Architecture Decision Records
+
+Add new decisions at the end. Do not rewrite an old one: mark it as superseded
+and link to its replacement.
+
+## ADR-001: Start with a modular monolith
+
+- **Status:** Accepted
+- **Context:** The module boundaries are unproven, and one developer runs it.
+- **Decision:** Build one application with enforced module boundaries.
+- **Alternatives:** Microservices from the start; an unstructured monolith.
+- **Consequences:** Simple to run, test and change. Modules cannot scale or
+  deploy independently until they are extracted.
+
+## ADR-002: Use PostgreSQL
+
+- **Status:** Accepted
+- **Context:** Stock and payments need strong transactions and constraints.
+- **Decision:** Use one PostgreSQL database with one schema per module, and no
+  foreign keys between modules.
+- **Alternatives:** MySQL; MongoDB; one database per module.
+- **Consequences:** The database can enforce key rules. References between
+  modules must be checked by the application.
+
+## ADR-003: Use JPA, with SQL where it matters
+
+- **Status:** Accepted
+- **Context:** Most operations load, change and save one aggregate. Stock
+  updates need precise control under concurrency.
+- **Decision:** Use JPA/Hibernate by default, and explicit SQL for critical
+  stock updates and reports. Flyway owns the database schema.
+- **Alternatives:** jOOQ or JDBC everywhere; JPA only.
+- **Consequences:** Less repetitive code, but two styles of data access and a
+  need to watch for N+1 queries.
+
+## ADR-004: Organize code by business module
+
+- **Status:** Accepted
+- **Context:** Packages grouped by technical layer hide business boundaries.
+- **Decision:** Group code by module first and by layer inside it. Verify the
+  boundaries with Spring Modulith.
+- **Alternatives:** Layer-first packages; one Maven module per domain.
+- **Consequences:** Modules are easier to extract. Some small types are
+  duplicated between modules on purpose.
+
+## ADR-005: Add Kafka after the core flow works
+
+- **Status:** Accepted
+- **Context:** Messaging adds duplicates, ordering problems and operating cost.
+- **Decision:** Start with in-process events. Add Kafka with an outbox in
+  Phase 8.
+- **Alternatives:** Kafka from the start; direct calls only.
+- **Consequences:** The core flow is easier to build. Event handlers must be
+  safe to repeat from the start.
+
+## ADR-006: Use Docker for local infrastructure
+
+- **Status:** Accepted
+- **Context:** Setup must be repeatable, and tests need a real database.
+- **Decision:** Use Docker Compose for local services and Testcontainers for
+  integration tests.
+- **Alternatives:** Local installations; an in-memory database such as H2.
+- **Consequences:** Tests match production behavior more closely, but they need
+  Docker and run more slowly.
+
+## ADR-007: Treat payments as a remote system
+
+- **Status:** Accepted
+- **Context:** A real provider can be slow, fail or lose a response.
+- **Decision:** Run the simulator as a separate process. Save the intent, call
+  the provider, then save the result.
+- **Alternatives:** A fake Java class inside the application.
+- **Consequences:** Failure handling is real and testable. Pending states and
+  reconciliation are required.
+
+## ADR-008: Let orders coordinate the purchase
+
+- **Status:** Accepted
+- **Context:** A purchase spans inventory, payments and fulfillment, which must
+  not share a transaction.
+- **Decision:** The `orders` module saves its progress and coordinates each
+  step. A recovery job continues unfinished orders.
+- **Alternatives:** One large transaction; modules reacting to each other's
+  events with no coordinator.
+- **Consequences:** The flow is visible in one place and survives extraction.
+  `orders` depends on several modules, and compensation must be written.

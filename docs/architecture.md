@@ -1,0 +1,93 @@
+# Architecture
+
+## Overview
+
+Atlas starts as a modular monolith: one application with strict internal
+boundaries. It later adds Kafka, then extracts modules into services.
+
+```mermaid
+flowchart LR
+    client[API client] --> app
+    subgraph app[Atlas application]
+        api[REST controllers] --> modules[Business modules]
+    end
+    modules --> db[(PostgreSQL<br/>one schema per module)]
+    modules --> provider[Payment provider simulator<br/>separate process]
+```
+
+## Module structure
+
+```text
+com.atlascommerce
+  inventory/            public: service interface, events, request/result types
+    internal/           private: everything below
+      domain/           business rules and state
+      application/      use cases and transactions
+      persistence/      repositories
+      web/              controllers
+```
+
+- Other modules may use only types in a module's root package.
+- Spring Modulith checks this in an automated test.
+- Dependencies follow the context map and never form a cycle.
+- JPA entities are never returned from controllers or shared between modules.
+
+## Communication
+
+| Situation                                     | Method                                   |
+| --------------------------------------------- | ---------------------------------------- |
+| The caller needs an answer now                | Call the module's public interface       |
+| Something happened that others may care about | Publish an event                         |
+| Calling the payment provider                  | HTTP with a timeout and an operation key |
+
+## Transactions
+
+1. One transaction changes data in one module only.
+2. A state change and its event are saved in the same transaction.
+3. No transaction stays open during a remote call.
+4. Every step can be repeated safely.
+
+Reserving stock updates several `StockItem` rows in one transaction, because an
+order reserves everything or nothing. Rows are always updated in SKU order to
+avoid deadlocks.
+
+## Placing an order
+
+```mermaid
+sequenceDiagram
+    actor C as Customer
+    participant O as orders
+    participant I as inventory
+    participant P as payments
+    participant X as Payment provider
+
+    C->>O: Place order (idempotency key)
+    O->>O: Save order CREATED
+    O->>I: Reserve stock
+    I-->>O: Reserved
+    O->>O: Save INVENTORY_RESERVED
+    O->>P: Authorize payment
+    P->>P: Save AUTHORIZATION_PENDING
+    P->>X: Authorize (operation key)
+    X-->>P: Approved
+    P->>P: Save AUTHORIZED
+    P-->>O: Authorized
+    O->>O: Save PAYMENT_AUTHORIZED
+    O->>I: Confirm reservation
+    I-->>O: Confirmed
+    O->>O: Save CONFIRMED
+    O-->>C: Order confirmed
+```
+
+Each save is a separate transaction. If the application stops at any point, a
+recovery job finds the unfinished order and continues from its saved state.
+
+## Failure behavior
+
+| Failure                      | Behavior                                                |
+| ---------------------------- | ------------------------------------------------------- |
+| PostgreSQL unavailable       | Requests fail. Nothing is accepted without being saved. |
+| Payment provider unavailable | Orders stay pending and are reconciled later.           |
+| Kafka unavailable (later)    | Orders continue. Events wait in the outbox.             |
+| Redis unavailable (later)    | Reads fall back to PostgreSQL.                          |
+| Application restarts         | Recovery jobs resume unfinished work.                   |
