@@ -4,6 +4,7 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -38,15 +39,38 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     return handleExceptionInternal(exception, problem, headers, status, request);
   }
 
+  @ExceptionHandler(NotFoundException.class)
+  ResponseEntity<Object> handleNotFound(NotFoundException exception, WebRequest request) {
+    return problem(exception, HttpStatus.NOT_FOUND, exception.getMessage(), request);
+  }
+
+  @ExceptionHandler(ConflictException.class)
+  ResponseEntity<Object> handleConflict(ConflictException exception, WebRequest request) {
+    return problem(exception, HttpStatus.CONFLICT, exception.getMessage(), request);
+  }
+
+  @ExceptionHandler(OptimisticLockingFailureException.class)
+  ResponseEntity<Object> handleConcurrentUpdate(
+      OptimisticLockingFailureException exception, WebRequest request) {
+    return problem(
+        exception,
+        HttpStatus.CONFLICT,
+        "Someone else changed this data. Reload it and try again.",
+        request);
+  }
+
   @ExceptionHandler(Exception.class)
   ResponseEntity<Object> handleUnexpected(Exception exception, WebRequest request) {
     log.error("Unexpected error", exception);
     // Never expose internal details to the client.
-    ProblemDetail problem =
-        ProblemDetail.forStatusAndDetail(
-            HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred.");
-    return handleExceptionInternal(
-        exception, problem, new HttpHeaders(), HttpStatus.INTERNAL_SERVER_ERROR, request);
+    return problem(
+        exception, HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred.", request);
+  }
+
+  private ResponseEntity<Object> problem(
+      Exception exception, HttpStatus status, String detail, WebRequest request) {
+    ProblemDetail body = ProblemDetail.forStatusAndDetail(status, detail);
+    return handleExceptionInternal(exception, body, new HttpHeaders(), status, request);
   }
 
   @Override
