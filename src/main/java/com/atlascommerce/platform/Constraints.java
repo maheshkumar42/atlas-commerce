@@ -1,14 +1,14 @@
-package com.atlascommerce.catalog.internal.application;
+package com.atlascommerce.platform;
 
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 
-final class Constraints {
+public final class Constraints {
 
   private Constraints() {}
 
   /** Tells whether saving failed because of this specific database constraint. */
-  static boolean isViolated(String constraint, DataIntegrityViolationException exception) {
+  public static boolean isViolated(String constraint, DataIntegrityViolationException exception) {
     return exception.getCause() instanceof ConstraintViolationException violation
         && constraint.equals(violation.getConstraintName());
   }

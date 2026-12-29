@@ -36,3 +36,41 @@ erDiagram
 
 Both tables also have `created_at` and `updated_at`. Products are deactivated,
 never deleted, because orders refer to them.
+
+
+## inventory
+
+```mermaid
+erDiagram
+    WAREHOUSE ||--o{ STOCK_ITEM : holds
+    STOCK_ITEM ||--o{ STOCK_MOVEMENT : "is explained by"
+    WAREHOUSE {
+        uuid id PK
+        varchar code UK
+        varchar name
+        boolean active
+        bigint version
+    }
+    STOCK_ITEM {
+        varchar sku PK
+        uuid warehouse_id PK
+        bigint on_hand "never below reserved"
+        bigint reserved "never below 0"
+    }
+    STOCK_MOVEMENT {
+        bigint id PK
+        uuid operation_id UK "prevents duplicates"
+        varchar sku FK
+        uuid warehouse_id FK
+        varchar type
+        bigint on_hand_change
+        bigint reserved_change
+        bigint on_hand_after
+        bigint reserved_after
+        varchar reason
+        timestamptz created_at
+    }
+```
+
+`stock_movement` is append-only: a trigger rejects updates and deletes. The SKU
+is not a foreign key to the catalog, because modules do not share tables.

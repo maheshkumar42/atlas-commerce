@@ -1,5 +1,6 @@
 package com.atlascommerce.catalog.internal.domain;
 
+import com.atlascommerce.platform.BaseEntity;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
@@ -13,7 +14,7 @@ import java.util.Optional;
 /** Something we sell. A product is deactivated rather than deleted, because orders refer to it. */
 @Entity
 @Table(schema = "catalog", name = "product")
-public class Product extends CatalogEntity {
+public class Product extends BaseEntity {
 
   @Embedded
   @AttributeOverride(

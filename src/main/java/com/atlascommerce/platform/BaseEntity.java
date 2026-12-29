@@ -1,4 +1,4 @@
-package com.atlascommerce.catalog.internal.domain;
+package com.atlascommerce.platform;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.EntityListeners;
@@ -12,10 +12,10 @@ import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
-/** The identity, version and timestamps that every catalog entity has. */
+/** The identity, version and timestamps that most entities have. */
 @MappedSuperclass
 @EntityListeners(AuditingEntityListener.class)
-public abstract class CatalogEntity {
+public abstract class BaseEntity {
 
   /** Version 7 UUIDs increase over time, which keeps the primary key index compact. */
   @Id

@@ -98,3 +98,18 @@ and link to its replacement.
   during a change, or a read overlaps with it, an old value can remain for up to
   five minutes. Placing an order must therefore always read prices from
   PostgreSQL.
+
+
+## ADR-010: Keep stock totals and a ledger
+
+- **Status:** Accepted
+- **Context:** Checking stock must be fast, every change must be explainable,
+  and clients retry requests after timeouts.
+- **Decision:** Save the current totals and an append-only ledger entry in the
+  same transaction. Every change carries an idempotency key, and repeating it
+  returns the first result.
+- **Alternatives:** Totals only, which cannot explain a wrong number; a ledger
+  only, which must be added up for every check.
+- **Consequences:** The totals can always be checked against the ledger.
+  Mistakes are corrected with a new entry, never by editing an old one.
+  Inventory does not check that a SKU exists in the catalog.
