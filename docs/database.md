@@ -74,3 +74,28 @@ erDiagram
 
 `stock_movement` is append-only: a trigger rejects updates and deletes. The SKU
 is not a foreign key to the catalog, because modules do not share tables.
+
+
+
+```mermaid
+erDiagram
+    WAREHOUSE ||--o{ RESERVATION : holds
+    RESERVATION ||--|{ RESERVATION_ITEM : contains
+    RESERVATION ||--o{ STOCK_MOVEMENT : causes
+    RESERVATION {
+        uuid id PK
+        uuid order_id "one current reservation per order"
+        uuid warehouse_id FK
+        varchar state
+        timestamptz expires_at
+        bigint version
+    }
+    RESERVATION_ITEM {
+        uuid reservation_id PK
+        varchar sku PK
+        integer quantity "greater than 0"
+    }
+```
+
+Every ledger entry has either an `operation_id` (a manual change) or a
+`reservation_id`, never both.

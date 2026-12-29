@@ -5,7 +5,9 @@
 The backend of a multi-warehouse online retailer, designed so that stock is
 never oversold and customers are never charged twice, even when systems fail.
 
-**Status:** in development. The product catalog is ready, and inventory is in progress.
+**Status:** in development. The catalog and inventory are ready, and security is next.
+A [test](src/test/java/com/atlascommerce/inventory/internal/application/ReservationServiceTests.java)
+proves that 100 simultaneous customers cannot buy the same last item.
 
 ## Technology
 

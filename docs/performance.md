@@ -40,3 +40,21 @@ processes. Under load, that would limit how many customers can search at once.
   for two Redis timeouts. A circuit breaker will fix this in Phase 13.
 - **Write cost:** every index makes product changes slightly slower. This suits
   a catalog, which is read far more often than it is changed.
+
+
+
+## Selling one popular item, December 2026
+
+**Setup:** 4,000 units, 5,000 requests and 10 buyers at a time, against
+PostgreSQL 18 in Docker. Repeat it with
+`./mvnw test -Dtest=StockLockingBenchmark`.
+
+| Method | Units sold | Requests per second | Retries |
+|---|---|---|---|
+| No protection | 5,000 (oversold) | 8,264 | 0 |
+| Optimistic locking | 4,000 | 2,318 | 19,910 |
+| Pessimistic locking | 4,000 | 2,328 | 0 |
+| Atomic update | 4,000 | 17,361 | 0 |
+
+This measures only the stock update. A full reservation also saves the
+reservation and its ledger entries, so it is slower.

@@ -67,7 +67,7 @@ public class StockService {
       }
       case ADJUSTED ->
           stock
-              .adjust(change)
+              .change(change.warehouseId(), change.sku(), change.quantity(), 0)
               .orElseThrow(() ->
                   new ConflictException(
                       "There are not enough unreserved units of "

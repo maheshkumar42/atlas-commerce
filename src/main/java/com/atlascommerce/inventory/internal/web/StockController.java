@@ -1,8 +1,10 @@
 package com.atlascommerce.inventory.internal.web;
 
+import com.atlascommerce.inventory.internal.application.StockReconciliation;
 import com.atlascommerce.inventory.internal.application.StockService;
 import com.atlascommerce.inventory.internal.application.StockView;
 import com.atlascommerce.inventory.internal.domain.StockChange;
+import com.atlascommerce.inventory.internal.domain.StockDiscrepancy;
 import com.atlascommerce.inventory.internal.domain.StockMovement;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
@@ -51,9 +53,21 @@ class StockController {
   }
 
   private final StockService stock;
+  private final StockReconciliation reconciliation;
 
-  StockController(StockService stock) {
+  StockController(StockService stock, StockReconciliation reconciliation) {
     this.stock = stock;
+    this.reconciliation = reconciliation;
+  }
+
+  @GetMapping("/discrepancies")
+  List<StockDiscrepancy> discrepancies() {
+    return reconciliation.findDiscrepancies();
+  }
+
+  @PostMapping("/{sku}/rebuild")
+  StockView rebuild(@PathVariable String sku, @RequestParam UUID warehouseId) {
+    return reconciliation.rebuild(sku, warehouseId);
   }
 
   @GetMapping("/{sku}")

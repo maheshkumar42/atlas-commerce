@@ -113,3 +113,28 @@ and link to its replacement.
 - **Consequences:** The totals can always be checked against the ledger.
   Mistakes are corrected with a new entry, never by editing an old one.
   Inventory does not check that a SKU exists in the catalog.
+
+  
+## ADR-011: Prevent overselling with atomic updates
+
+- **Status:** Accepted
+- **Context:** Many customers can try to buy the same last item at once.
+- **Decision:** Check and change stock in one SQL statement. Update several
+  items in SKU order, in one transaction. Lock a reservation while its state
+  changes.
+- **Alternatives:** Optimistic locking, which retried about 20,000 times for
+  5,000 requests; pessimistic locking, which was seven times slower; a Redis
+  lock, which adds a system that can fail while PostgreSQL already protects the
+  row.
+- **Consequences:** Overselling is impossible, and popular items stay fast. The
+  stock rules live in SQL, so they are tested against a real database.
+
+## ADR-012: Report wrong stock totals, but repair them by hand
+
+- **Status:** Accepted
+- **Context:** A bug or a manual database change could make totals wrong.
+- **Decision:** Compare totals, ledger and reservations every night and log any
+  difference. A manager can rebuild one item from the ledger.
+- **Alternatives:** Automatic repair, which would hide the cause.
+- **Consequences:** Problems become visible, but someone must act on them. The
+  check reads the whole ledger, so it will need a starting point as it grows.
