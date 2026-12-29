@@ -1,0 +1,42 @@
+# Performance
+
+## Product search, December 2026
+
+**Setup:** PostgreSQL 18 in Docker on a development Mac, with the 200,000
+products from `scripts/sample-products.sql`. Times come from
+`EXPLAIN ANALYZE` with the data already in memory. They compare designs and do
+not predict production speed.
+
+| Query | Before | After | Reason |
+|---|---|---|---|
+| Specific text search | 45 ms | 1.6 ms | Trigram indexes on name and SKU |
+| Newest products | 24 ms | 0.03 ms | Partial index on creation time |
+| Highest price first | 23 ms | 0.12 ms | Partial index on price |
+| One category by price | 4 ms | 0.13 ms | Partial index on category and price |
+| Count active products | 15 ms | 10 ms | Reads the index instead of the table |
+| Skip 180,000 products | 198 ms | 39 ms | Index order, no sorting on disk |
+
+Before the change, a text search read the whole table using three database
+processes. Under load, that would limit how many customers can search at once.
+
+## Full application
+
+100 requests, one at a time, to the application container:
+
+| Request | Median | p95 |
+|---|---|---|
+| One product, cached | 3 ms | 4 ms |
+| Specific text search | 15 ms | 17 ms |
+| Newest products | 18 ms | 21 ms |
+| Search for a common word | 26 ms | 28 ms |
+| Deepest allowed page | 29 ms | 34 ms |
+
+## Known limits
+
+- **Total counts:** counting the matches for a common word (27,000 products)
+  takes about 58 ms in the database.
+- **Deep pages:** skipped products must still be read, so pages stop at 500.
+- **Redis outage:** each product read takes about 0.5 seconds because it waits
+  for two Redis timeouts. A circuit breaker will fix this in Phase 13.
+- **Write cost:** every index makes product changes slightly slower. This suits
+  a catalog, which is read far more often than it is changed.

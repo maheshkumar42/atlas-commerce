@@ -5,11 +5,11 @@
 The backend of a multi-warehouse online retailer, designed so that stock is
 never oversold and customers are never charged twice, even when systems fail.
 
-**Status:** in development. The foundation is ready, and the catalog is next.
+**Status:** in development. The product catalog is ready, and inventory is next.
 
 ## Technology
 
-Java 25, Spring Boot 4, Spring Modulith, PostgreSQL, Flyway, Testcontainers
+Java 25, Spring Boot 4, Spring Modulith, PostgreSQL, Redis, Flyway, Testcontainers
 and Docker.
 
 ## Run locally
@@ -45,3 +45,4 @@ docker compose --profile app up -d --build
 - [Architecture](docs/architecture.md)
 - [Decisions](docs/decisions.md)
 - [Development standards](CONTRIBUTING.md)
+- [Performance](docs/performance.md)

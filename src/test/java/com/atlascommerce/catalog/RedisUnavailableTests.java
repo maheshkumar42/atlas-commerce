@@ -1,0 +1,63 @@
+package com.atlascommerce.catalog;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.atlascommerce.TestcontainersConfiguration;
+import com.jayway.jsonpath.JsonPath;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.testcontainers.containers.GenericContainer;
+
+/** Uses its own application and containers, because it stops Redis. */
+@SpringBootTest(properties = "spring.application.name=atlas-without-redis")
+@AutoConfigureMockMvc
+@DirtiesContext
+@Import(TestcontainersConfiguration.class)
+class RedisUnavailableTests {
+
+  @Autowired private MockMvcTester mvc;
+  @Autowired private GenericContainer<?> redisContainer;
+
+  @Test
+  void productsCanStillBeReadAndChanged() throws Exception {
+    String category = "{\"name\": \"Category %s\"}".formatted(UUID.randomUUID());
+    String categoryId = read(send(HttpMethod.POST, "/api/v1/categories", category), "$.id");
+    String product =
+        """
+        {"sku": "SKU-1", "name": "Product", "description": "", "price": 10.00, "categoryId": "%s"}
+        """
+            .formatted(categoryId);
+    String uri =
+        "/api/v1/products/" + read(send(HttpMethod.POST, "/api/v1/products", product), "$.id");
+    assertThat(mvc.get().uri(uri)).hasStatusOk();
+
+    redisContainer.stop();
+
+    assertThat(mvc.get().uri(uri)).hasStatusOk();
+    assertThat(send(HttpMethod.PUT, uri + "/price", "{\"price\": 12.00, \"version\": 0}"))
+        .hasStatusOk();
+    assertThat(mvc.get().uri(uri)).bodyJson().extractingPath("$.price.amount").isEqualTo(12.0);
+    assertThat(mvc.get().uri("/actuator/health")).hasStatusOk();
+  }
+
+  private MvcTestResult send(HttpMethod method, String uri, String body) {
+    return mvc.method(method)
+        .uri(uri)
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(body)
+        .exchange();
+  }
+
+  private static String read(MvcTestResult result, String path) throws Exception {
+    return JsonPath.read(result.getResponse().getContentAsString(), path);
+  }
+}

@@ -5,7 +5,8 @@ import com.atlascommerce.catalog.internal.domain.Product;
 import java.util.UUID;
 
 /** The short form of a product shown in search results. */
-public record ProductSummary(UUID id, String sku, String name, Money price, UUID categoryId) {
+public record ProductSummary(
+    UUID id, String sku, String name, Money price, UUID categoryId, String categoryName) {
 
   static ProductSummary of(Product product) {
     return new ProductSummary(
@@ -13,6 +14,7 @@ public record ProductSummary(UUID id, String sku, String name, Money price, UUID
         product.getSku().value(),
         product.getName(),
         product.getPrice(),
-        product.getCategory().getId());
+        product.getCategory().getId(),
+        product.getCategory().getName());
   }
 }

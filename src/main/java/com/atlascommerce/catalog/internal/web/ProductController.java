@@ -62,7 +62,7 @@ class ProductController {
       @PositiveOrZero BigDecimal minPrice,
       @PositiveOrZero BigDecimal maxPrice,
       ProductSearch.Order sort,
-      @Min(0) @Max(10_000) Integer page,
+      @Min(0) @Max(500) Integer page,
       @Min(1) @Max(100) Integer size) {
 
     SearchRequest {

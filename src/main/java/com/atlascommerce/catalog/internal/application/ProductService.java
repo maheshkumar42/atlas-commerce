@@ -11,6 +11,8 @@ import com.atlascommerce.platform.ConflictException;
 import com.atlascommerce.platform.NotFoundException;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,6 +46,7 @@ public class ProductService {
         .toList();
   }
 
+  @Cacheable(cacheNames = ProductCacheConfiguration.PRODUCTS, key = "#id")
   public ProductView get(UUID id) {
     return ProductView.of(find(id));
   }
@@ -63,6 +66,7 @@ public class ProductService {
   }
 
   @Transactional
+  @CacheEvict(cacheNames = ProductCacheConfiguration.PRODUCTS, key = "#id")
   public ProductView changeDetails(
       UUID id, String name, String description, UUID categoryId, long expectedVersion) {
     Product product = find(id);
@@ -73,6 +77,7 @@ public class ProductService {
 
   /** Saves the new price and its history record together, or neither. */
   @Transactional
+  @CacheEvict(cacheNames = ProductCacheConfiguration.PRODUCTS, key = "#id")
   public ProductView changePrice(UUID id, Money newPrice, long expectedVersion) {
     Product product = find(id);
     Versions.requireMatch(product, expectedVersion);
@@ -81,6 +86,7 @@ public class ProductService {
   }
 
   @Transactional
+  @CacheEvict(cacheNames = ProductCacheConfiguration.PRODUCTS, key = "#id")
   public ProductView activate(UUID id) {
     Product product = find(id);
     product.activate();
@@ -88,6 +94,7 @@ public class ProductService {
   }
 
   @Transactional
+  @CacheEvict(cacheNames = ProductCacheConfiguration.PRODUCTS, key = "#id")
   public ProductView deactivate(UUID id) {
     Product product = find(id);
     product.deactivate();

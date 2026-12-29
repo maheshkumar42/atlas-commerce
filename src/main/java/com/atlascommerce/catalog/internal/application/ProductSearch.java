@@ -20,18 +20,22 @@ public record ProductSearch(
     int page,
     int size) {
 
-  /** The only supported orders, so clients cannot sort by arbitrary columns. */
+  /**
+   * The only supported orders, so clients cannot sort by arbitrary columns.
+   *
+   * <p>The ID breaks ties. Without it, equal prices could repeat or vanish between pages. It uses
+   * the same direction as the first column, so one index serves both directions.
+   */
   public enum Order {
-    NEWEST(Sort.by("createdAt").descending()),
-    NAME(Sort.by("name")),
-    PRICE_ASC(Sort.by("price.amount")),
-    PRICE_DESC(Sort.by("price.amount").descending());
+    NEWEST(Sort.by("createdAt", "id").descending()),
+    NAME(Sort.by("name", "id")),
+    PRICE_ASC(Sort.by("price.amount", "id")),
+    PRICE_DESC(Sort.by("price.amount", "id").descending());
 
     private final Sort sort;
 
     Order(Sort sort) {
-      // The ID breaks ties. Without it, equal prices could repeat or vanish between pages.
-      this.sort = sort.and(Sort.by("id"));
+      this.sort = sort;
     }
   }
 

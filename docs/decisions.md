@@ -84,3 +84,17 @@ and link to its replacement.
   events with no coordinator.
 - **Consequences:** The flow is visible in one place and survives extraction.
   `orders` depends on several modules, and compensation must be written.
+
+
+## ADR-009: Cache single products in Redis
+
+- **Status:** Accepted
+- **Context:** Product pages are read often and change rarely.
+- **Decision:** Cache products by ID for five minutes. Remove an entry after
+  each committed change. If Redis fails, read from PostgreSQL.
+- **Alternatives:** No cache; a cache in each application's memory, which would
+  show different values on different servers.
+- **Consequences:** Repeat reads skip the database. If Redis cannot be reached
+  during a change, or a read overlaps with it, an old value can remain for up to
+  five minutes. Placing an order must therefore always read prices from
+  PostgreSQL.

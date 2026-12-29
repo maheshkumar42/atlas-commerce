@@ -7,6 +7,17 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/atlas}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+      # Fail quickly when every connection is busy, instead of making requests queue.
+      connection-timeout: 3000
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      connect-timeout: 500ms
+      timeout: 250ms
+  cache:
+    type: redis
   jpa:
     open-in-view: false
     hibernate:
@@ -15,6 +26,10 @@ spring:
       hibernate.jdbc.time_zone: UTC
 
 management:
+  health:
+    redis:
+      # Atlas works without Redis, so losing it must not mark the application as down.
+      enabled: false
   endpoints:
     web:
       exposure:
