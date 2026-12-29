@@ -8,6 +8,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import java.util.Optional;
 
 /** Something we sell. A product is deactivated rather than deleted, because orders refer to it. */
 @Entity
@@ -46,11 +47,8 @@ public class Product extends CatalogEntity {
   protected Product() {}
 
   public Product(Sku sku, String name, String description, Money price, Category category) {
-    if (price.amount().signum() <= 0) {
-      throw new IllegalArgumentException("A product price must be positive");
-    }
     this.sku = sku;
-    this.price = price;
+    this.price = requirePositive(price);
     this.active = true;
     changeDetails(name, description, category);
   }
@@ -59,6 +57,24 @@ public class Product extends CatalogEntity {
     this.name = newName.strip();
     this.description = newDescription.strip();
     this.category = newCategory;
+  }
+
+  /** Changes the price and returns the history record, or nothing if the price is the same. */
+  public Optional<PriceChange> changePrice(Money newPrice) {
+    requirePositive(newPrice);
+    if (newPrice.equals(price)) {
+      return Optional.empty();
+    }
+    var change = new PriceChange(getId(), price, newPrice);
+    this.price = newPrice;
+    return Optional.of(change);
+  }
+
+  private static Money requirePositive(Money price) {
+    if (price.amount().signum() <= 0) {
+      throw new IllegalArgumentException("A product price must be positive");
+    }
+    return price;
   }
 
   public void activate() {

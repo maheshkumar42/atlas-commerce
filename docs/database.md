@@ -23,6 +23,15 @@ erDiagram
         boolean active
         bigint version
     }
+    PRODUCT ||--o{ PRICE_CHANGE : has
+    PRICE_CHANGE {
+        uuid id PK
+        uuid product_id FK
+        numeric old_amount
+        numeric new_amount
+        varchar currency
+        timestamptz changed_at
+    }
 ```
 
 Both tables also have `created_at` and `updated_at`. Products are deactivated,

@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -32,11 +33,16 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
       WebRequest request) {
     List<FieldViolation> errors =
         exception.getBindingResult().getFieldErrors().stream()
-            .map(e -> new FieldViolation(e.getField(), e.getDefaultMessage()))
+            .map(e -> new FieldViolation(e.getField(), describe(e)))
             .toList();
     ProblemDetail problem = exception.getBody();
     problem.setProperty("errors", errors);
     return handleExceptionInternal(exception, problem, headers, status, request);
+  }
+
+  /** Conversion errors contain Java class names, so they get a general message instead. */
+  private static String describe(FieldError error) {
+    return error.isBindingFailure() ? "has an invalid value" : error.getDefaultMessage();
   }
 
   @ExceptionHandler(NotFoundException.class)

@@ -5,9 +5,11 @@ import com.atlascommerce.catalog.internal.domain.Money;
 import com.atlascommerce.catalog.internal.domain.Product;
 import com.atlascommerce.catalog.internal.domain.Sku;
 import com.atlascommerce.catalog.internal.persistence.CategoryRepository;
+import com.atlascommerce.catalog.internal.persistence.PriceChangeRepository;
 import com.atlascommerce.catalog.internal.persistence.ProductRepository;
 import com.atlascommerce.platform.ConflictException;
 import com.atlascommerce.platform.NotFoundException;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -19,10 +21,27 @@ public class ProductService {
 
   private final ProductRepository products;
   private final CategoryRepository categories;
+  private final PriceChangeRepository priceChanges;
 
-  ProductService(ProductRepository products, CategoryRepository categories) {
+  ProductService(
+      ProductRepository products,
+      CategoryRepository categories,
+      PriceChangeRepository priceChanges) {
     this.products = products;
     this.categories = categories;
+    this.priceChanges = priceChanges;
+  }
+
+  public PageView<ProductSummary> search(ProductSearch search) {
+    return PageView.of(
+        products.findAll(search.specification(), search.pageable()).map(ProductSummary::of));
+  }
+
+  public List<PriceChangeView> priceHistory(UUID id) {
+    find(id);
+    return priceChanges.findTop100ByProductIdOrderByChangedAtDescIdDesc(id).stream()
+        .map(PriceChangeView::of)
+        .toList();
   }
 
   public ProductView get(UUID id) {
@@ -49,6 +68,15 @@ public class ProductService {
     Product product = find(id);
     Versions.requireMatch(product, expectedVersion);
     product.changeDetails(name, description, findCategory(categoryId));
+    return ProductView.of(products.saveAndFlush(product));
+  }
+
+  /** Saves the new price and its history record together, or neither. */
+  @Transactional
+  public ProductView changePrice(UUID id, Money newPrice, long expectedVersion) {
+    Product product = find(id);
+    Versions.requireMatch(product, expectedVersion);
+    product.changePrice(newPrice).ifPresent(priceChanges::save);
     return ProductView.of(products.saveAndFlush(product));
   }
 

@@ -2,3 +2,10 @@ logging:
   structured:
     format:
       console: ecs
+
+# The API documentation is for development only.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
