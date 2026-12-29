@@ -6,6 +6,7 @@ import com.atlascommerce.inventory.internal.application.StockView;
 import com.atlascommerce.inventory.internal.domain.StockChange;
 import com.atlascommerce.inventory.internal.domain.StockDiscrepancy;
 import com.atlascommerce.inventory.internal.domain.StockMovement;
+import com.atlascommerce.platform.Access;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
@@ -17,6 +18,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -28,6 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** Every change needs an Idempotency-Key header: a new UUID, reused only to retry that change. */
 @RestController
+@PreAuthorize(Access.MANAGE_STOCK)
 @RequestMapping("/api/v1/stock")
 class StockController {
 
@@ -71,11 +74,13 @@ class StockController {
   }
 
   @GetMapping("/{sku}")
+  @PreAuthorize(Access.READ_STOCK)
   StockView get(@PathVariable String sku) {
     return stock.get(sku);
   }
 
   @GetMapping("/{sku}/movements")
+  @PreAuthorize(Access.READ_STOCK)
   List<StockMovement> movements(@PathVariable String sku, @RequestParam UUID warehouseId) {
     return stock.latestMovements(sku, warehouseId);
   }

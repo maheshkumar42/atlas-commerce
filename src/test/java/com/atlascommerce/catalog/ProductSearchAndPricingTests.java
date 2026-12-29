@@ -1,6 +1,7 @@
 package com.atlascommerce.catalog;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
 import com.atlascommerce.TestcontainersConfiguration;
 import com.jayway.jsonpath.JsonPath;
@@ -20,9 +21,12 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+@WithMockUser(authorities = "catalog:manage")
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
@@ -189,6 +193,7 @@ class ProductSearchAndPricingTests {
   private MvcTestResult send(String method, String uri, String body) {
     return mvc.method(org.springframework.http.HttpMethod.valueOf(method))
         .uri(uri)
+        .with(user("manager").authorities(new SimpleGrantedAuthority("catalog:manage")))
         .contentType(MediaType.APPLICATION_JSON)
         .content(body)
         .exchange();

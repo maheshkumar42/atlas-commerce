@@ -8,6 +8,7 @@ import com.atlascommerce.catalog.internal.application.ProductSummary;
 import com.atlascommerce.catalog.internal.application.ProductView;
 import com.atlascommerce.catalog.internal.domain.Money;
 import com.atlascommerce.catalog.internal.domain.Sku;
+import com.atlascommerce.platform.Access;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
@@ -26,6 +27,7 @@ import java.util.List;
 import java.util.UUID;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -36,6 +38,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@PreAuthorize(Access.MANAGE_CATALOG)
 @RequestMapping("/api/v1/products")
 class ProductController {
 
@@ -89,6 +92,7 @@ class ProductController {
   }
 
   @GetMapping
+  @PreAuthorize(Access.PUBLIC)
   PageView<ProductSummary> search(@Valid @ParameterObject @ModelAttribute SearchRequest request) {
     return products.search(request.toSearch());
   }
@@ -99,6 +103,7 @@ class ProductController {
   }
 
   @GetMapping("/{id}")
+  @PreAuthorize(Access.PUBLIC)
   ProductView get(@PathVariable UUID id) {
     return products.get(id);
   }

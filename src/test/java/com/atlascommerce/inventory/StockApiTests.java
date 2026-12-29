@@ -2,6 +2,7 @@ package com.atlascommerce.inventory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
 import com.atlascommerce.TestcontainersConfiguration;
 import com.jayway.jsonpath.JsonPath;
@@ -23,9 +24,12 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+@WithMockUser(authorities = {"stock:read", "stock:manage"})
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
@@ -218,6 +222,7 @@ class StockApiTests {
     return mvc.post()
         .uri("/api/v1/stock/" + kind)
         .header("Idempotency-Key", key)
+        .with(user("manager").authorities(new SimpleGrantedAuthority("stock:manage")))
         .contentType(MediaType.APPLICATION_JSON)
         .content(request(quantity))
         .exchange();

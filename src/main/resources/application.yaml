@@ -25,6 +25,14 @@ spring:
     properties:
       hibernate.jdbc.time_zone: UTC
 
+atlas:
+  security:
+    # Signs access tokens. Anyone who has it can pretend to be any user.
+    token-secret: ${JWT_SECRET}
+    # Creates the first administrator at startup, if both are set.
+    admin-email: ${ADMIN_EMAIL:}
+    admin-password: ${ADMIN_PASSWORD:}
+
 management:
   health:
     redis:

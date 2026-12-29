@@ -1,0 +1,23 @@
+package com.atlascommerce.identity.internal.domain;
+
+import java.util.Set;
+
+/** What a person does in the business, and the permissions needed for it. */
+public enum Role {
+  CUSTOMER,
+  INVENTORY_MANAGER("catalog:manage", "stock:read", "stock:manage"),
+  ORDER_MANAGER("stock:read"),
+  WAREHOUSE_MANAGER("stock:read"),
+  PAYMENT_ADMIN,
+  SYSTEM_ADMIN("users:manage");
+
+  private final Set<String> permissions;
+
+  Role(String... permissions) {
+    this.permissions = Set.of(permissions);
+  }
+
+  public Set<String> permissions() {
+    return permissions;
+  }
+}

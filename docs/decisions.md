@@ -138,3 +138,29 @@ and link to its replacement.
 - **Alternatives:** Automatic repair, which would hide the cause.
 - **Consequences:** Problems become visible, but someone must act on them. The
   check reads the whole ledger, so it will need a starting point as it grows.
+
+
+
+## ADR-013: Use short access tokens and one-time refresh tokens
+
+- **Status:** Accepted
+- **Context:** Checking the database on every request is slow, but a signed
+  token cannot be taken back once it is issued.
+- **Decision:** Use signed access tokens (HS256) that last 10 minutes, and
+  refresh tokens that work once and are stored only as hashes.
+- **Alternatives:** Server sessions; long-lived tokens; an external identity
+  provider such as Keycloak.
+- **Consequences:** Most requests need no lookup, and stolen refresh tokens are
+  detected. Removing access can take up to 10 minutes. When other services must
+  check tokens (Phase 11), we will switch to a public and private key pair.
+
+## ADR-014: Check permissions, not roles
+
+- **Status:** Accepted
+- **Context:** Responsibilities move between roles over time.
+- **Decision:** Endpoints check permissions such as `stock:manage`. Roles and
+  their permissions are defined in code.
+- **Alternatives:** Checking roles directly; editing permissions in the
+  database.
+- **Consequences:** Changing a role is a small, reviewed code change, but it
+  needs a deployment.

@@ -12,12 +12,14 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.testcontainers.containers.GenericContainer;
 
 /** Uses its own application and containers, because it stops Redis. */
+@WithMockUser(authorities = "catalog:manage")
 @SpringBootTest(properties = "spring.application.name=atlas-without-redis")
 @AutoConfigureMockMvc
 @DirtiesContext

@@ -1,0 +1,18 @@
+package com.atlascommerce.platform;
+
+/**
+ * Who may call an endpoint. Every endpoint must use one of these with {@code @PreAuthorize}.
+ *
+ * <p>The identity module decides which roles have which permissions.
+ */
+public final class Access {
+
+  public static final String PUBLIC = "permitAll()";
+  public static final String SIGNED_IN = "isAuthenticated()";
+  public static final String MANAGE_CATALOG = "hasAuthority('catalog:manage')";
+  public static final String READ_STOCK = "hasAuthority('stock:read')";
+  public static final String MANAGE_STOCK = "hasAuthority('stock:manage')";
+  public static final String MANAGE_USERS = "hasAuthority('users:manage')";
+
+  private Access() {}
+}

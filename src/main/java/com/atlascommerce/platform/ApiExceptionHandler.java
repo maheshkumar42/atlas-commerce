@@ -10,6 +10,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AuthenticationTrustResolverImpl;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -65,6 +70,28 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         request);
   }
 
+  @ExceptionHandler(BadCredentialsException.class)
+  ResponseEntity<Object> handleFailedLogin(BadCredentialsException exception, WebRequest request) {
+    return problem(exception, HttpStatus.UNAUTHORIZED, exception.getMessage(), request);
+  }
+
+  @ExceptionHandler(AuthenticationException.class)
+  ResponseEntity<Object> handleNotSignedIn(AuthenticationException exception, WebRequest request) {
+    return problem(
+        exception, HttpStatus.UNAUTHORIZED, "A valid access token is required.", request);
+  }
+
+  @ExceptionHandler(AccessDeniedException.class)
+  ResponseEntity<Object> handleForbidden(AccessDeniedException exception, WebRequest request) {
+    var user = SecurityContextHolder.getContext().getAuthentication();
+    if (!new AuthenticationTrustResolverImpl().isAuthenticated(user)) {
+      return problem(
+          exception, HttpStatus.UNAUTHORIZED, "A valid access token is required.", request);
+    }
+    return problem(
+        exception, HttpStatus.FORBIDDEN, "You do not have permission to do this.", request);
+  }
+
   @ExceptionHandler(Exception.class)
   ResponseEntity<Object> handleUnexpected(Exception exception, WebRequest request) {
     log.error("Unexpected error", exception);
@@ -76,7 +103,11 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
   private ResponseEntity<Object> problem(
       Exception exception, HttpStatus status, String detail, WebRequest request) {
     ProblemDetail body = ProblemDetail.forStatusAndDetail(status, detail);
-    return handleExceptionInternal(exception, body, new HttpHeaders(), status, request);
+    var headers = new HttpHeaders();
+    if (status == HttpStatus.UNAUTHORIZED) {
+      headers.set(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+    }
+    return handleExceptionInternal(exception, body, headers, status, request);
   }
 
   @Override

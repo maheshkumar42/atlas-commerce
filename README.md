@@ -5,9 +5,7 @@
 The backend of a multi-warehouse online retailer, designed so that stock is
 never oversold and customers are never charged twice, even when systems fail.
 
-**Status:** in development. The catalog and inventory are ready, and security is next.
-A [test](src/test/java/com/atlascommerce/inventory/internal/application/ReservationServiceTests.java)
-proves that 100 simultaneous customers cannot buy the same last item.
+**Status:** in development. The catalog and inventory are ready, and security is in progress.
 
 ## Technology
 
@@ -17,6 +15,8 @@ and Docker.
 ## Run locally
 
 You need Java 25 and Docker.
+
+Before starting, fill in `JWT_SECRET` and the administrator settings in `.env`.
 
 ```bash
 cp .env.example .env
@@ -48,3 +48,4 @@ docker compose --profile app up -d --build
 - [Decisions](docs/decisions.md)
 - [Development standards](CONTRIBUTING.md)
 - [Performance](docs/performance.md)
+- [Security](docs/security.md)
