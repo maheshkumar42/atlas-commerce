@@ -27,6 +27,13 @@ services:
       timeout: 3s
       retries: 10
 
+  # Catches every email instead of delivering it. Read them at http://localhost:8025.
+  mail:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
   app:
     build: .
     profiles: [app]
@@ -41,6 +48,7 @@ services:
       DB_USERNAME: ${DB_USERNAME}
       DB_PASSWORD: ${DB_PASSWORD}
       REDIS_HOST: redis
+      MAIL_HOST: mail
       JWT_SECRET: ${JWT_SECRET}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}

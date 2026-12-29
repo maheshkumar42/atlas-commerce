@@ -9,7 +9,7 @@
 | Order manager | `stock:read` |
 | Warehouse manager | `stock:read` |
 | Payment admin | None yet |
-| System admin | `users:manage` |
+| System admin | `users:manage`, `audit:read` |
 
 Anyone can browse products and categories. Every endpoint declares its rule
 with `@PreAuthorize`, and a test fails if one does not.
@@ -24,9 +24,37 @@ with `@PreAuthorize`, and a test fails if one does not.
 If a refresh token is used twice, the login ends, because the token was
 probably stolen.
 
+## Passwords
+
+- Changing a password needs the current one. Resetting it needs a code from an
+  email, which works once, for 30 minutes.
+- Both end every login of the user and send a warning email.
+- Asking for a code gives the same answer whether or not the account exists.
+
+## Protection against attacks
+
+| Protection | Limit | If it fails |
+|---|---|---|
+| Requests per IP address | 300 per minute, 20 for `/auth` | Requests are allowed while Redis is down |
+| Password checks per account | 10 in 15 minutes | Nobody can sign in while PostgreSQL is down |
+
+A correct password or a password reset clears the count of password checks.
+
+## Audit log
+
+Every change to users, products, categories, warehouses and stock is saved with
+the user who made it, in the same transaction. Logins, blocked logins and
+suspected token theft are saved too. System admins read it with
+`GET /api/v1/audit-entries`. A database trigger rejects edits and deletes.
+
 ## Known limits
 
-- After a role change or deactivation, an existing access token still works
-  for up to 10 minutes.
+- After a role change, deactivation or password change, an existing access token
+  still works for up to 10 minutes.
 - Registration reveals whether an email already has an account.
 - Two browser tabs that refresh at the same moment end the login.
+- Someone can block another person's login by guessing on purpose. The owner can
+  still get in with a password reset.
+- Behind a proxy, all users seem to share one IP address until we configure the
+  trusted proxy headers (Phase 15).
+- The audit log grows forever. Old entries are not archived yet.

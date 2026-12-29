@@ -1,5 +1,6 @@
 package com.atlascommerce.identity.internal.web;
 
+import com.atlascommerce.identity.internal.application.PasswordService;
 import com.atlascommerce.identity.internal.application.UserService;
 import com.atlascommerce.identity.internal.application.UserView;
 import com.atlascommerce.identity.internal.domain.Role;
@@ -12,6 +13,7 @@ import jakarta.validation.constraints.Size;
 import java.security.Principal;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -30,16 +33,29 @@ class UserController {
 
   record ChangeRolesRequest(@NotEmpty Set<@NotNull Role> roles, @NotNull Long version) {}
 
-  private final UserService users;
+  record ChangePasswordRequest(
+      @NotBlank @Size(max = 100) String currentPassword, @NewPassword String newPassword) {}
 
-  UserController(UserService users) {
+  private final UserService users;
+  private final PasswordService passwords;
+
+  UserController(UserService users, PasswordService passwords) {
     this.users = users;
+    this.passwords = passwords;
   }
 
   @GetMapping("/me")
   @PreAuthorize(Access.SIGNED_IN)
   UserView me(Principal principal) {
     return users.get(userId(principal));
+  }
+
+  /** Ends every login, so the client must sign in again. */
+  @PostMapping("/me/password")
+  @PreAuthorize(Access.SIGNED_IN)
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  void changePassword(@Valid @RequestBody ChangePasswordRequest request, Principal principal) {
+    passwords.change(userId(principal), request.currentPassword(), request.newPassword());
   }
 
   @GetMapping("/{id}")

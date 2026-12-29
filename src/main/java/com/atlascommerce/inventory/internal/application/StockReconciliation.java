@@ -2,6 +2,7 @@ package com.atlascommerce.inventory.internal.application;
 
 import com.atlascommerce.inventory.internal.domain.StockDiscrepancy;
 import com.atlascommerce.inventory.internal.persistence.StockRepository;
+import com.atlascommerce.platform.AuditLog;
 import com.atlascommerce.platform.NotFoundException;
 import java.util.List;
 import java.util.UUID;
@@ -17,9 +18,11 @@ public class StockReconciliation {
   private static final Logger log = LoggerFactory.getLogger(StockReconciliation.class);
 
   private final StockRepository stock;
+  private final AuditLog audit;
 
-  StockReconciliation(StockRepository stock) {
+  StockReconciliation(StockRepository stock, AuditLog audit) {
     this.stock = stock;
+    this.audit = audit;
   }
 
   @Transactional(readOnly = true)
@@ -36,6 +39,7 @@ public class StockReconciliation {
     StockView before = StockView.of(sku, stock.findStock(sku));
     stock.rebuildFromLedger(sku, warehouseId);
     StockView after = StockView.of(sku, stock.findStock(sku));
+    audit.record("stock.rebuilt", sku, "In warehouse " + warehouseId);
     log.warn("Rebuilt stock from the ledger. Before: {}. After: {}", before, after);
     return after;
   }

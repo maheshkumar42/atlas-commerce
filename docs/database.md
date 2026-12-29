@@ -99,3 +99,47 @@ erDiagram
 
 Every ledger entry has either an `operation_id` (a manual change) or a
 `reservation_id`, never both.
+
+## identity
+
+```mermaid
+erDiagram
+    USER_ACCOUNT ||--|{ USER_ROLE : has
+    USER_ACCOUNT ||--o{ LOGIN_SESSION : "is signed in with"
+    USER_ACCOUNT ||--o| PASSWORD_RESET : requests
+    USER_ACCOUNT {
+        uuid id PK
+        varchar email UK "lowercase"
+        varchar password_hash
+        boolean active
+        bigint version
+    }
+    USER_ROLE {
+        uuid user_id PK
+        varchar role PK
+    }
+    LOGIN_SESSION {
+        uuid id PK
+        uuid user_id FK
+        bytea token_hash
+        timestamptz expires_at
+    }
+    PASSWORD_RESET {
+        uuid user_id PK
+        bytea token_hash
+        timestamptz created_at
+        timestamptz expires_at
+    }
+    LOGIN_ATTEMPT {
+        bytea email_hash PK
+        integer attempts
+        timestamptz started_at
+    }
+```
+
+`login_attempt` is not linked to an account, because it also counts emails that
+have none.
+
+## platform
+
+`audit_entry` records who did what. Like the stock ledger, it is append-only.

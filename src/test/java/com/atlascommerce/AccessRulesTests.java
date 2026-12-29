@@ -57,6 +57,8 @@ class AccessRulesTests {
     "POST, /auth/register",
     "POST, /auth/refresh",
     "POST, /auth/logout",
+    "POST, /auth/password-reset",
+    "POST, /auth/password-reset/confirm",
   })
   void publicEndpointsNeedNoToken(String method, String path) {
     assertThat(status(method, path, null)).isNotIn(401, 403, 500);
@@ -89,6 +91,7 @@ class AccessRulesTests {
     "PUT,  /users/{id}/roles,             SYSTEM_ADMIN",
     "POST, /users/{id}/activate,          SYSTEM_ADMIN",
     "POST, /users/{id}/deactivate,        SYSTEM_ADMIN",
+    "GET,  /audit-entries,                SYSTEM_ADMIN",
   })
   void protectedEndpointsAllowOnlyTheRightRoles(String method, String path, String allowed) {
     assertThat(status(method, path, null)).as("no token").isEqualTo(401);
@@ -106,6 +109,7 @@ class AccessRulesTests {
   void usersSeeTheirOwnAccountOnlyWhenSignedIn() {
     assertThat(status("GET", "/users/me", null)).isEqualTo(401);
     assertThat(status("GET", "/users/me", Role.CUSTOMER)).isNotIn(401, 403, 500);
+    assertThat(status("POST", "/users/me/password", null)).isEqualTo(401);
   }
 
   private int status(String method, String path, Role role) {

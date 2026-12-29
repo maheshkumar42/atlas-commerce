@@ -6,9 +6,11 @@ import com.atlascommerce.inventory.internal.domain.Warehouse;
 import com.atlascommerce.inventory.internal.persistence.StockRepository;
 import com.atlascommerce.inventory.internal.persistence.StockRepository.Totals;
 import com.atlascommerce.inventory.internal.persistence.WarehouseRepository;
+import com.atlascommerce.platform.AuditLog;
 import com.atlascommerce.platform.ConflictException;
 import com.atlascommerce.platform.NotFoundException;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,10 +21,12 @@ public class StockService {
 
   private final StockRepository stock;
   private final WarehouseRepository warehouses;
+  private final AuditLog audit;
 
-  StockService(StockRepository stock, WarehouseRepository warehouses) {
+  StockService(StockRepository stock, WarehouseRepository warehouses, AuditLog audit) {
     this.stock = stock;
     this.warehouses = warehouses;
+    this.audit = audit;
   }
 
   public StockView get(String sku) {
@@ -45,7 +49,17 @@ public class StockService {
     return stock
         .findMovement(change.operationId())
         .map(earlier -> requireSameRequest(earlier, change))
-        .orElseGet(() -> stock.record(change, apply(change)));
+        .orElseGet(() -> changeAndRecord(change));
+  }
+
+  private StockMovement changeAndRecord(StockChange change) {
+    StockMovement movement = stock.record(change, apply(change));
+    audit.record(
+        "stock." + change.type().name().toLowerCase(Locale.ROOT),
+        change.sku(),
+        "%+d in warehouse %s, ledger entry %d"
+            .formatted(change.quantity(), change.warehouseId(), movement.id()));
+    return movement;
   }
 
   private static StockMovement requireSameRequest(StockMovement earlier, StockChange change) {

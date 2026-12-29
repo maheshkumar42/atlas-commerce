@@ -2,6 +2,7 @@ package com.atlascommerce.catalog.internal.application;
 
 import com.atlascommerce.catalog.internal.domain.Category;
 import com.atlascommerce.catalog.internal.persistence.CategoryRepository;
+import com.atlascommerce.platform.AuditLog;
 import com.atlascommerce.platform.ConflictException;
 import com.atlascommerce.platform.Constraints;
 import com.atlascommerce.platform.NotFoundException;
@@ -18,9 +19,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class CategoryService {
 
   private final CategoryRepository categories;
+  private final AuditLog audit;
 
-  CategoryService(CategoryRepository categories) {
+  CategoryService(CategoryRepository categories, AuditLog audit) {
     this.categories = categories;
+    this.audit = audit;
   }
 
   public List<CategoryView> findAll() {
@@ -33,7 +36,7 @@ public class CategoryService {
 
   @Transactional
   public CategoryView create(String name) {
-    return save(new Category(name));
+    return save(new Category(name), "category.created");
   }
 
   @Transactional
@@ -41,7 +44,7 @@ public class CategoryService {
     Category category = find(id);
     Versions.requireMatch(category, expectedVersion);
     category.rename(name);
-    return save(category);
+    return save(category, "category.renamed");
   }
 
   private Category find(UUID id) {
@@ -50,9 +53,11 @@ public class CategoryService {
         .orElseThrow(() -> new NotFoundException("Category " + id + " does not exist."));
   }
 
-  private CategoryView save(Category category) {
+  private CategoryView save(Category category, String action) {
     try {
-      return CategoryView.of(categories.saveAndFlush(category));
+      CategoryView view = CategoryView.of(categories.saveAndFlush(category));
+      audit.record(action, view.id(), "Name: " + view.name());
+      return view;
     } catch (DataIntegrityViolationException e) {
       if (Constraints.isViolated("uk_category_name", e)) {
         throw new ConflictException("A category with this name already exists.");

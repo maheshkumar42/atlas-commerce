@@ -5,7 +5,7 @@
 The backend of a multi-warehouse online retailer, designed so that stock is
 never oversold and customers are never charged twice, even when systems fail.
 
-**Status:** in development. The catalog and inventory are ready, and security is in progress.
+**Status:** in development. The catalog, inventory and security are ready. Orders are next.
 
 ## Technology
 
@@ -16,15 +16,19 @@ and Docker.
 
 You need Java 25 and Docker.
 
-Before starting, fill in `JWT_SECRET` and the administrator settings in `.env`.
-
 ```bash
 cp .env.example .env
+```
+
+Fill in `JWT_SECRET` and the administrator settings in `.env`, and then run:
+
+```bash
 docker compose up -d --wait
 ./mvnw spring-boot:run
 ```
 
-Then open http://localhost:8080/actuator/health.
+Then open http://localhost:8080/swagger-ui.html. Emails are not really sent. Read
+them at http://localhost:8025.
 
 To run the application in a container instead:
 

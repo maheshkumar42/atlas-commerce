@@ -164,3 +164,36 @@ and link to its replacement.
   database.
 - **Consequences:** Changing a role is a small, reviewed code change, but it
   needs a deployment.
+
+## ADR-015: Count password checks in PostgreSQL and requests in Redis
+
+- **Status:** Accepted
+- **Context:** Attackers guess passwords, sometimes from many IP addresses. Redis
+  is only a cache here, and may lose data.
+- **Decision:** Limit password checks per account in PostgreSQL, and requests per
+  IP address in Redis. If Redis fails, requests are allowed.
+- **Alternatives:** Both in Redis, which would allow unlimited guessing while it
+  is down; locking the account until an administrator unlocks it.
+- **Consequences:** Password protection never depends on Redis. An attacker can
+  block a login for 15 minutes, but a password reset removes the block.
+
+## ADR-016: Save audit entries in the same transaction as the change
+
+- **Status:** Accepted
+- **Context:** An audit log is only useful if it is complete.
+- **Decision:** Services write audit entries explicitly, in the transaction of
+  the change. The table belongs to the platform, not to a business module.
+- **Alternatives:** Logging every HTTP request, which misses the meaning of a
+  change; events, which could be lost before Phase 8.
+- **Consequences:** A change and its entry are saved together, or not at all.
+  Developers must remember to add the call for new features.
+
+## ADR-017: Identity sends its own security emails
+
+- **Status:** Accepted
+- **Context:** The notifications module will store its messages so it can send
+  them again. A stored reset code could be stolen.
+- **Decision:** Identity sends reset codes itself and stores only their hashes.
+- **Alternatives:** Sending them through the notifications module.
+- **Consequences:** If the mail server fails, the email is lost and the user must
+  ask for another code.

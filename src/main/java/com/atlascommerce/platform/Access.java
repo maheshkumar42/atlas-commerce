@@ -13,6 +13,7 @@ public final class Access {
   public static final String READ_STOCK = "hasAuthority('stock:read')";
   public static final String MANAGE_STOCK = "hasAuthority('stock:manage')";
   public static final String MANAGE_USERS = "hasAuthority('users:manage')";
+  public static final String READ_AUDIT_LOG = "hasAuthority('audit:read')";
 
   private Access() {}
 }

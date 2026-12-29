@@ -53,6 +53,10 @@ public class UserAccount extends BaseEntity {
     return email.strip().toLowerCase(Locale.ROOT);
   }
 
+  public void changePassword(String newPasswordHash) {
+    this.passwordHash = newPasswordHash;
+  }
+
   public void changeRoles(Set<Role> newRoles) {
     roles.clear();
     roles.addAll(newRoles);

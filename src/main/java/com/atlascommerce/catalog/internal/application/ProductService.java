@@ -2,11 +2,13 @@ package com.atlascommerce.catalog.internal.application;
 
 import com.atlascommerce.catalog.internal.domain.Category;
 import com.atlascommerce.catalog.internal.domain.Money;
+import com.atlascommerce.catalog.internal.domain.PriceChange;
 import com.atlascommerce.catalog.internal.domain.Product;
 import com.atlascommerce.catalog.internal.domain.Sku;
 import com.atlascommerce.catalog.internal.persistence.CategoryRepository;
 import com.atlascommerce.catalog.internal.persistence.PriceChangeRepository;
 import com.atlascommerce.catalog.internal.persistence.ProductRepository;
+import com.atlascommerce.platform.AuditLog;
 import com.atlascommerce.platform.ConflictException;
 import com.atlascommerce.platform.Constraints;
 import com.atlascommerce.platform.NotFoundException;
@@ -26,14 +28,17 @@ public class ProductService {
   private final ProductRepository products;
   private final CategoryRepository categories;
   private final PriceChangeRepository priceChanges;
+  private final AuditLog audit;
 
   ProductService(
       ProductRepository products,
       CategoryRepository categories,
-      PriceChangeRepository priceChanges) {
+      PriceChangeRepository priceChanges,
+      AuditLog audit) {
     this.products = products;
     this.categories = categories;
     this.priceChanges = priceChanges;
+    this.audit = audit;
   }
 
   public PageView<ProductSummary> search(ProductSearch search) {
@@ -58,7 +63,7 @@ public class ProductService {
       Sku sku, String name, String description, Money price, UUID categoryId) {
     var product = new Product(sku, name, description, price, findCategory(categoryId));
     try {
-      return ProductView.of(products.saveAndFlush(product));
+      return save(product, "product.created", "SKU " + sku.value());
     } catch (DataIntegrityViolationException e) {
       if (Constraints.isViolated("uk_product_sku", e)) {
         throw new ConflictException("A product with SKU " + sku.value() + " already exists.");
@@ -74,7 +79,7 @@ public class ProductService {
     Product product = find(id);
     Versions.requireMatch(product, expectedVersion);
     product.changeDetails(name, description, findCategory(categoryId));
-    return ProductView.of(products.saveAndFlush(product));
+    return save(product, "product.details-changed", "Name: " + name);
   }
 
   /** Saves the new price and its history record together, or neither. */
@@ -83,8 +88,13 @@ public class ProductService {
   public ProductView changePrice(UUID id, Money newPrice, long expectedVersion) {
     Product product = find(id);
     Versions.requireMatch(product, expectedVersion);
-    product.changePrice(newPrice).ifPresent(priceChanges::save);
-    return ProductView.of(products.saveAndFlush(product));
+    PriceChange change = product.changePrice(newPrice).orElse(null);
+    if (change == null) {
+      return ProductView.of(product);
+    }
+    priceChanges.save(change);
+    String details = "From " + change.getOldAmount() + " to " + change.getNewAmount();
+    return save(product, "product.price-changed", details);
   }
 
   @Transactional
@@ -92,7 +102,7 @@ public class ProductService {
   public ProductView activate(UUID id) {
     Product product = find(id);
     product.activate();
-    return ProductView.of(products.saveAndFlush(product));
+    return save(product, "product.activated", "");
   }
 
   @Transactional
@@ -100,7 +110,13 @@ public class ProductService {
   public ProductView deactivate(UUID id) {
     Product product = find(id);
     product.deactivate();
-    return ProductView.of(products.saveAndFlush(product));
+    return save(product, "product.deactivated", "");
+  }
+
+  private ProductView save(Product product, String action, String details) {
+    ProductView view = ProductView.of(products.saveAndFlush(product));
+    audit.record(action, view.id(), details);
+    return view;
   }
 
   private Product find(UUID id) {

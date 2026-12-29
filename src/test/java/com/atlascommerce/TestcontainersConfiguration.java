@@ -20,4 +20,9 @@ public class TestcontainersConfiguration {
   GenericContainer<?> redisContainer() {
     return new GenericContainer<>("redis:8").withExposedPorts(6379);
   }
+
+  @Bean
+  FakeMailSender mailSender() {
+    return new FakeMailSender();
+  }
 }

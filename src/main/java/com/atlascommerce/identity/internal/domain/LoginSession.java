@@ -39,13 +39,13 @@ public class LoginSession {
   }
 
   /** Creates a new refresh token, which makes the previous one invalid. */
-  public RefreshToken replaceToken() {
-    var token = RefreshToken.create(id);
+  public SecretToken replaceToken() {
+    var token = SecretToken.create(id);
     this.tokenHash = token.hash();
     return token;
   }
 
-  public boolean isCurrent(RefreshToken token) {
+  public boolean isCurrent(SecretToken token) {
     return MessageDigest.isEqual(tokenHash, token.hash());
   }
 

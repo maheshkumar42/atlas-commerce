@@ -18,6 +18,24 @@ spring:
       timeout: 250ms
   cache:
     type: redis
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      # Without these limits, a broken mail server would block a thread forever.
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+  task:
+    execution:
+      pool:
+        queue-capacity: 1000
+      shutdown:
+        # Lets waiting emails go out before the application stops.
+        await-termination: true
+        await-termination-period: 20s
   jpa:
     open-in-view: false
     hibernate:
@@ -32,11 +50,20 @@ atlas:
     # Creates the first administrator at startup, if both are set.
     admin-email: ${ADMIN_EMAIL:}
     admin-password: ${ADMIN_PASSWORD:}
+  rate-limit:
+    # For each IP address.
+    requests-per-minute: 300
+    auth-requests-per-minute: 20
+  mail:
+    sender: ${MAIL_SENDER:no-reply@atlas.example}
 
 management:
   health:
     redis:
       # Atlas works without Redis, so losing it must not mark the application as down.
+      enabled: false
+    mail:
+      # The same is true for the mail server.
       enabled: false
   endpoints:
     web:

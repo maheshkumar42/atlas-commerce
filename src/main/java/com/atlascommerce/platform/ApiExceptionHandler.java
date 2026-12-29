@@ -92,6 +92,16 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         exception, HttpStatus.FORBIDDEN, "You do not have permission to do this.", request);
   }
 
+  @ExceptionHandler(TooManyRequestsException.class)
+  ResponseEntity<Object> handleTooManyRequests(
+      TooManyRequestsException exception, WebRequest request) {
+    var status = HttpStatus.TOO_MANY_REQUESTS;
+    var body = ProblemDetail.forStatusAndDetail(status, exception.getMessage());
+    var headers = new HttpHeaders();
+    headers.set(HttpHeaders.RETRY_AFTER, String.valueOf(exception.retryAfter().toSeconds()));
+    return handleExceptionInternal(exception, body, headers, status, request);
+  }
+
   @ExceptionHandler(Exception.class)
   ResponseEntity<Object> handleUnexpected(Exception exception, WebRequest request) {
     log.error("Unexpected error", exception);

@@ -1,17 +1,14 @@
 package com.atlascommerce.identity.internal.application;
 
 import com.atlascommerce.identity.internal.domain.LoginSession;
-import com.atlascommerce.identity.internal.domain.RefreshToken;
+import com.atlascommerce.identity.internal.domain.SecretToken;
 import com.atlascommerce.identity.internal.domain.UserAccount;
 import com.atlascommerce.identity.internal.persistence.LoginSessionRepository;
 import com.atlascommerce.identity.internal.persistence.UserRepository;
+import com.atlascommerce.platform.AuditLog;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -21,25 +18,29 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class LoginService {
 
-  private static final Logger log = LoggerFactory.getLogger(LoginService.class);
-
   private final UserRepository users;
   private final LoginSessionRepository sessions;
+  private final LoginAttempts attempts;
   private final PasswordEncoder passwords;
   private final AccessTokens accessTokens;
+  private final AuditLog audit;
   private final TransactionTemplate transaction;
   private final String unknownUserHash;
 
   LoginService(
       UserRepository users,
       LoginSessionRepository sessions,
+      LoginAttempts attempts,
       PasswordEncoder passwords,
       AccessTokens accessTokens,
+      AuditLog audit,
       TransactionTemplate transaction) {
     this.users = users;
     this.sessions = sessions;
+    this.attempts = attempts;
     this.passwords = passwords;
     this.accessTokens = accessTokens;
+    this.audit = audit;
     this.transaction = transaction;
     this.unknownUserHash = passwords.encode(UUID.randomUUID().toString());
   }
@@ -52,14 +53,30 @@ public class LoginService {
    * database connection.
    */
   public Tokens login(String email, String password) {
-    Optional<UserAccount> user = users.findByEmail(UserAccount.normalize(email));
-    String hash = user.map(UserAccount::getPasswordHash).orElse(unknownUserHash);
-    boolean correct = passwords.matches(password, hash);
-    if (!correct || user.isEmpty() || !user.get().isActive()) {
-      throw new BadCredentialsException("The email or password is wrong.");
+    UserAccount user = users.findByEmail(UserAccount.normalize(email)).orElse(null);
+    attempts.count(email, user);
+    String hash = user == null ? unknownUserHash : user.getPasswordHash();
+    if (!passwords.matches(password, hash) || user == null) {
+      throw wrongCredentials();
     }
-    return transaction.execute(status ->
-        issue(user.get(), sessions.save(new LoginSession(user.get().getId(), Instant.now()))));
+    return transaction.execute(status -> startSession(user));
+  }
+
+  /** The account may have changed during the slow password check, so it is read again. */
+  private Tokens startSession(UserAccount checked) {
+    UserAccount user =
+        users
+            .findAndLock(checked.getId())
+            .filter(UserAccount::isActive)
+            .filter(current -> current.getPasswordHash().equals(checked.getPasswordHash()))
+            .orElseThrow(LoginService::wrongCredentials);
+    attempts.clear(user.getEmail());
+    audit.recordOwnAction("login.succeeded", user.getId(), "");
+    return issue(user, sessions.save(new LoginSession(user.getId(), Instant.now())));
+  }
+
+  private static BadCredentialsException wrongCredentials() {
+    return new BadCredentialsException("The email or password is wrong.");
   }
 
   /**
@@ -71,16 +88,16 @@ public class LoginService {
    */
   @Transactional
   public Optional<Tokens> refresh(String refreshToken) {
-    RefreshToken token = RefreshToken.parse(refreshToken).orElse(null);
+    SecretToken token = SecretToken.parse(refreshToken).orElse(null);
     if (token == null) {
       return Optional.empty();
     }
-    LoginSession session = sessions.findAndLock(token.sessionId()).orElse(null);
+    LoginSession session = sessions.findAndLock(token.id()).orElse(null);
     if (session == null) {
       return Optional.empty();
     }
     if (!session.isCurrent(token)) {
-      log.warn("An old refresh token was used. Ended login {}", token.sessionId());
+      audit.record("login.stolen-token-suspected", session.getUserId(), "Login " + token.id());
       sessions.delete(session);
       return Optional.empty();
     }
@@ -94,15 +111,9 @@ public class LoginService {
 
   @Transactional
   public void logout(String refreshToken) {
-    RefreshToken.parse(refreshToken)
-        .flatMap(token -> sessions.findAndLock(token.sessionId()).filter(s -> s.isCurrent(token)))
+    SecretToken.parse(refreshToken)
+        .flatMap(token -> sessions.findAndLock(token.id()).filter(s -> s.isCurrent(token)))
         .ifPresent(sessions::delete);
-  }
-
-  @Scheduled(initialDelay = 1, fixedDelay = 60, timeUnit = TimeUnit.MINUTES)
-  @Transactional
-  public void deleteExpiredSessions() {
-    sessions.deleteExpired(Instant.now());
   }
 
   private Tokens issue(UserAccount user, LoginSession session) {
