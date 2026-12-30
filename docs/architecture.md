@@ -13,6 +13,7 @@ flowchart LR
     end
     modules --> db[(PostgreSQL<br/>one schema per module)]
     app -- events from the outbox --> kafka[[Kafka]]
+    kafka -- events for reports --> app
     modules --> provider[Payment provider simulator<br/>separate process]
 ```
 
@@ -90,5 +91,6 @@ recovery job finds the unfinished order and continues from its saved state.
 | PostgreSQL unavailable       | Requests fail. Nothing is accepted without being saved. |
 | Payment provider unavailable | Orders stay pending and are reconciled later.           |
 | Kafka unavailable            | Orders continue. Events wait in the outbox.             |
+| An event cannot be handled   | It becomes a dead letter. The next events continue.     |
 | Redis unavailable (later)    | Reads fall back to PostgreSQL.                          |
 | Application restarts         | Recovery jobs resume unfinished work.                   |

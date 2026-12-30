@@ -6,10 +6,10 @@ import java.util.Set;
 public enum Role {
   CUSTOMER("orders:place"),
   INVENTORY_MANAGER("catalog:manage", "stock:read", "stock:manage"),
-  ORDER_MANAGER("orders:manage", "stock:read"),
+  ORDER_MANAGER("orders:manage", "stock:read", "reports:read"),
   WAREHOUSE_MANAGER("stock:read"),
-  PAYMENT_ADMIN("payments:manage"),
-  SYSTEM_ADMIN("users:manage", "audit:read");
+  PAYMENT_ADMIN("payments:manage", "reports:read"),
+  SYSTEM_ADMIN("users:manage", "audit:read", "events:manage");
 
   private final Set<String> permissions;
 

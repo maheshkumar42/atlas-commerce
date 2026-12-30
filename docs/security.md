@@ -6,10 +6,10 @@
 |---|---|
 | Customer | `orders:place`, for their own cart and orders |
 | Inventory manager | `catalog:manage`, `stock:read`, `stock:manage` |
-| Order manager | `orders:manage`, `stock:read` |
+| Order manager | `orders:manage`, `stock:read`, `reports:read` |
 | Warehouse manager | `stock:read` |
-| Payment admin | `payments:manage` |
-| System admin | `users:manage`, `audit:read` |
+| Payment admin | `payments:manage`, `reports:read` |
+| System admin | `users:manage`, `audit:read`, `events:manage` |
 
 Anyone can browse products and categories. Every endpoint declares its rule
 with `@PreAuthorize`, and a test fails if one does not.
@@ -52,7 +52,7 @@ A correct password or a password reset clears the count of password checks.
 
 Every change to users, products, categories, promotions, warehouses and stock
 is saved with the user who made it, in the same transaction. So are refunds, orders
-that a manager cancels, logins, blocked logins and suspected token theft. System
+that a manager cancels, repairs of events, logins, blocked logins and suspected token theft. System
 admins read it with `GET /api/v1/audit-entries`. A database trigger rejects edits and deletes.
 
 ## Known limits

@@ -7,7 +7,6 @@ import com.atlascommerce.payments.internal.domain.Refund;
 import com.atlascommerce.platform.EventOutbox;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.springframework.context.annotation.Bean;
-import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.stereotype.Component;
 
 /** Tells the rest of the world what happened to a payment. */
@@ -22,7 +21,7 @@ class PaymentEvents {
 
   @Bean
   static NewTopic paymentTopic() {
-    return TopicBuilder.name(PaymentEvent.TOPIC).partitions(3).build();
+    return EventOutbox.topic(PaymentEvent.TOPIC);
   }
 
   /** Publishes nothing while we wait for the provider, because nothing has happened yet. */

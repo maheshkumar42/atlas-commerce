@@ -322,3 +322,40 @@ and link to its replacement.
   and "cancelled"; Avro with a schema registry, which is stricter but another system
   to run, and not needed while one team owns all consumers.
 - **Consequences:** Consumers read types they do not need, and skip them.
+
+## ADR-028: Remember event IDs to handle each event once
+
+- **Status:** Accepted
+- **Context:** Kafka can deliver an event twice. Adding the same refund twice would
+  make a report wrong.
+- **Decision:** Each consumer saves the event ID in the transaction that makes its
+  changes. We never delete these IDs, because Kafka could deliver old events again.
+- **Alternatives:** Transactions of Kafka, which do not include our database; changes
+  that are harmless when repeated, which is not possible for sums.
+- **Consequences:** One more row for each event and consumer. It does not cover
+  calls to other systems, such as sending an email.
+
+## ADR-029: Keep dead letters in the database
+
+- **Status:** Accepted
+- **Context:** An event that always fails must not block the events behind it, and
+  must not get lost. Usually it is moved to a separate Kafka topic.
+- **Decision:** We save it in a table with the error. An admin retries or discards it.
+  If the database is down, no event becomes a dead letter. We wait instead.
+- **Alternatives:** A dead-letter topic, which needs no database. But one event cannot
+  be removed from a topic, and showing or retrying a single one needs extra tools.
+- **Consequences:** Dead letters are easy to list, count and audit. Each service that
+  we extract later needs its own table.
+
+## ADR-030: Rebuild read models in one transaction
+
+- **Status:** Accepted
+- **Context:** After a bug in a report, its data must be built again from all events,
+  while new events keep arriving.
+- **Decision:** One transaction locks the consumer, deletes its data and handles every
+  event again. It calls Kafka during the transaction, which we avoid elsewhere. Here it
+  locks nothing that customers need.
+- **Alternatives:** Moving the consumer back to the first event, which needs all servers
+  to stop and shows incomplete reports in the meantime; building a second copy and
+  switching, which is better for huge amounts of data but much more code.
+- **Consequences:** Reports are always complete. New events wait until the rebuild ends.

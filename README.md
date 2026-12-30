@@ -7,7 +7,7 @@ never oversold and customers are never charged twice, even when systems fail.
 
 **Status:** in development. The catalog, inventory, security, cart and orders are ready.
 So are payments, refunds and the daily comparison with the payment provider. Orders and
-payments publish events to Kafka. Consumers are next.
+payments publish events to Kafka, and the sales reports are built from them.
 
 ## Technology
 

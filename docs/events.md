@@ -31,6 +31,39 @@ with the change, and a job sends it afterwards.
 While Kafka is down, everything else keeps working and events wait. Only one server
 at a time sends events. If it crashes, another one takes over within 30 seconds.
 
+## Reading events
+
+A consumer implements `EventConsumer` and passes each message to `EventInbox`, which
+saves the event ID in the same transaction as the changes. If the event arrives again,
+the ID is already there and nothing happens.
+
+| Problem | What happens |
+|---|---|
+| The database is down | The event is tried again until it works, at most 30 seconds apart |
+| The event itself fails | After 3 more tries it becomes a dead letter, and the next event continues |
+| A server crashes | Kafka gives its partitions to another server after about 45 seconds |
+
+Events of different topics arrive in any order, and so does a dead letter that is
+retried later. Consumers must get the same result in every order.
+
+## Finding and fixing problems
+
+System admins use these endpoints:
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/v1/events/status` | Shows events that wait for Kafka, wait for a consumer, or are dead letters |
+| `GET /api/v1/events/dead-letters` | Shows what failed and why |
+| `POST /api/v1/events/dead-letters/{id}/retry` | Handles it again, after the cause is fixed |
+| `DELETE /api/v1/events/dead-letters/{id}` | Gives up on it |
+| `POST /api/v1/events/read-models/reporting/rebuild` | Deletes the report data and builds it again from all events |
+
+A job checks every 5 minutes and logs an error if events are stuck.
+
+During a rebuild, users see the old report until the new one is complete. If it fails,
+the old one stays. Dead letters are tried again, including those that were discarded.
+Kafka keeps our events forever, because a rebuild needs all of them.
+
 ## Topics
 
 Each module has one topic. The order ID is the key, so Kafka puts all events of an

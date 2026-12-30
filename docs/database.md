@@ -147,6 +147,34 @@ have none.
 `outbox_event` keeps events until Kafka has them, and a week longer. `job_lease` says
 which server may do a job, and until when.
 
+`processed_event` remembers which events each consumer has handled. `dead_letter` keeps
+the events that a consumer could not handle.
+
+## reporting
+
+```mermaid
+erDiagram
+    SALE ||--o{ SALE_LINE : contains
+    SALE {
+        uuid order_id PK
+        timestamptz placed_at "empty until the event arrives"
+        varchar state
+        numeric total
+        numeric captured
+        numeric refunded
+    }
+    SALE_LINE {
+        uuid order_id PK
+        integer position PK
+        varchar sku
+        varchar name
+        integer quantity
+        numeric unit_price
+    }
+```
+
+Only events change these tables, so they can be deleted and built again.
+
 ## cart
 
 ```mermaid

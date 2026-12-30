@@ -52,7 +52,7 @@ class EventRelay {
 
   @Scheduled(initialDelay = 1000, fixedDelay = 500)
   void sendNew() {
-    while (hasUnsent() && acquireLease() && createTopics() && sendBatch()) {
+    while ((!topicsExist || hasUnsent()) && acquireLease() && createTopics() && sendBatch()) {
       // Continues until everything is sent, or something fails.
     }
   }

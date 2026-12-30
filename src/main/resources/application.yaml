@@ -23,6 +23,8 @@ spring:
     admin:
       # The event relay creates the topics, so that Atlas can start while Kafka is down.
       auto-create: false
+      # Also applies changed settings to topics that already exist.
+      modify-topic-configs: true
       operation-timeout: 5s
     producer:
       # An event counts as sent only when every up-to-date copy of the partition has it.
@@ -32,6 +34,14 @@ spring:
         max.block.ms: 5000
         request.timeout.ms: 5000
         delivery.timeout.ms: 10000
+    consumer:
+      # A new consumer starts with the first event.
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      properties:
+        default.api.timeout.ms: 10000
+    listener:
+      auto-startup: ${atlas.jobs.enabled:true}
   mail:
     host: ${MAIL_HOST:localhost}
     port: ${MAIL_PORT:1025}

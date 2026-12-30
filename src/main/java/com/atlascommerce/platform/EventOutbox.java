@@ -1,8 +1,11 @@
 package com.atlascommerce.platform;
 
 import java.util.UUID;
+import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.common.config.TopicConfig;
 import org.slf4j.MDC;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +21,14 @@ public class EventOutbox {
   EventOutbox(JdbcClient jdbc, JsonMapper json) {
     this.jdbc = jdbc;
     this.json = json;
+  }
+
+  /** Kafka keeps the events forever, so that consumers can read all of them again. */
+  public static NewTopic topic(String name) {
+    return TopicBuilder.name(name)
+        .partitions(3)
+        .config(TopicConfig.RETENTION_MS_CONFIG, "-1")
+        .build();
   }
 
   /**

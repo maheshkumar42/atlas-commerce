@@ -7,7 +7,6 @@ import com.atlascommerce.platform.EventOutbox;
 import com.atlascommerce.platform.Money;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.springframework.context.annotation.Bean;
-import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.stereotype.Component;
 
 /** Tells the rest of the world what happened to an order. */
@@ -22,7 +21,7 @@ class OrderEvents {
 
   @Bean
   static NewTopic orderTopic() {
-    return TopicBuilder.name(OrderEvent.TOPIC).partitions(3).build();
+    return EventOutbox.topic(OrderEvent.TOPIC);
   }
 
   void publishPlaced(Order order) {
