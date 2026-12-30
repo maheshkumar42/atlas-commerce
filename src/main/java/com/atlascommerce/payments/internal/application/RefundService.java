@@ -14,6 +14,8 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BiConsumer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -25,6 +27,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Service
 public class RefundService {
+
+  private static final Logger log = LoggerFactory.getLogger(RefundService.class);
 
   private record Attempt(String authorizationId, Money amount) {}
 
@@ -70,6 +74,25 @@ public class RefundService {
     return RefundView.of(refunds.findById(refund.getId()).orElseThrow());
   }
 
+  /** The order ID is the key of this refund, so it is requested only once. */
+  void refundRest(UUID orderId, String reason) {
+    UUID refundId =
+        transaction.execute(status -> {
+          Payment payment = lock(orderId);
+          var existing = refunds.findByPaymentIdAndIdempotencyKey(payment.getId(), orderId);
+          Money rest = payment.getRefundable();
+          if (existing.isPresent() || rest.equals(Money.ZERO)) {
+            return null;
+          }
+          payment.requestRefund(rest);
+          audit.record("payment.refunded", orderId, rest.amount() + " USD: " + reason);
+          return refunds.save(new Refund(payment.getId(), orderId, rest, reason)).getId();
+        });
+    if (refundId != null) {
+      resume(refundId);
+    }
+  }
+
   /** Asks the provider, again if necessary. Without an answer, the refund stays pending. */
   void resume(UUID refundId) {
     startAttempt(refundId)
@@ -83,13 +106,15 @@ public class RefundService {
                       payment.refundSucceeded(Money.usd(refunds.sumSucceeded(payment.getId())));
                       events.publishRefunded(payment, refund);
                     });
-            case Declined(String why) ->
-                finish(
-                    refundId,
-                    (payment, refund) -> {
-                      refund.fail(why);
-                      payment.refundFailed(refund.getAmount());
-                    });
+            case Declined(String why) -> {
+              log.error("The provider refused refund {}. The customer still waits.", refundId);
+              finish(
+                  refundId,
+                  (payment, refund) -> {
+                    refund.fail(why);
+                    payment.refundFailed(refund.getAmount());
+                  });
+            }
             case Unknown() -> {
               // A job asks again later.
             }

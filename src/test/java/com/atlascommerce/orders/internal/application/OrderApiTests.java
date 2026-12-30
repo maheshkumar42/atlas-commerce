@@ -9,6 +9,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import com.atlascommerce.PaymentSimulatorProcess;
 import com.atlascommerce.TestcontainersConfiguration;
 import com.atlascommerce.cart.ShoppingCarts;
+import com.atlascommerce.fulfillment.Shipments;
 import com.atlascommerce.inventory.StockReservations;
 import com.atlascommerce.orders.internal.domain.Address;
 import com.atlascommerce.orders.internal.domain.OrderState;
@@ -58,6 +59,7 @@ class OrderApiTests {
   @Autowired private ShoppingCarts carts;
   @Autowired private StockReservations stock;
   @Autowired private Payments payments;
+  @Autowired private Shipments shipments;
   @Autowired private OrderEvents events;
   @Autowired private AuditLog audit;
   @Autowired private TransactionTemplate transaction;
@@ -354,7 +356,7 @@ class OrderApiTests {
 
     manage(HttpMethod.POST, "/managed-orders/" + id + "/retry", "");
 
-    assertThat(state(id)).isEqualTo("CONFIRMED");
+    assertThat(state(id)).isEqualTo("FULFILLMENT_PENDING");
   }
 
   @Test
@@ -470,7 +472,7 @@ class OrderApiTests {
     String id = read(place(key, "49.19"), "$.id");
     update(
         id,
-        "state = '%s', payment_token = %s"
+        "state = '%s', payment_token = %s, next_attempt_at = now() + interval '1 minute'"
             .formatted(lastSaved, "PAYMENT_AUTHORIZED".equals(lastSaved) ? "NULL" : "'tok_x'"));
     jobs.finishOrders();
     assertThat(state(id)).as("too young to be stuck").isEqualTo(lastSaved);
@@ -585,7 +587,7 @@ class OrderApiTests {
   /** Creates a process with some parts replaced, to control what happens in between. */
   private OrderProcess process(StockReservations stock, Payments payments) {
     return new OrderProcess(
-        orders, queries, carts, stock, payments, events, audit, transaction, settings);
+        orders, queries, carts, stock, payments, shipments, events, audit, transaction, settings);
   }
 
   private PlaceOrder placeOrder() {

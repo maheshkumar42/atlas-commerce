@@ -7,7 +7,8 @@ never oversold and customers are never charged twice, even when systems fail.
 
 **Status:** in development. The catalog, inventory, security, cart and orders are ready.
 So are payments, refunds and the daily comparison with the payment provider. Orders and
-payments publish events to Kafka, and the sales reports are built from them.
+payments publish events to Kafka, and the sales reports are built from them. Warehouses
+pick, pack and ship orders, and customers can follow their parcels.
 
 ## Technology
 
@@ -41,6 +42,7 @@ token of an order decides what happens:
 | `tok_declined` | The bank says no |
 | `tok_lost_response` | The money is held, but the answer gets lost |
 | `tok_unavailable` | The first request fails |
+| `tok_capture_declined` | The money is held, but taking it fails once |
 
 The [simulator](payment-simulator/PaymentSimulator.java) lists the other tokens.
 

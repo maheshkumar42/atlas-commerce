@@ -2,12 +2,18 @@ package com.atlascommerce.orders.internal.application;
 
 import com.atlascommerce.cart.CartView;
 import com.atlascommerce.cart.ShoppingCarts;
+import com.atlascommerce.fulfillment.DeliveryAddress;
+import com.atlascommerce.fulfillment.ShipmentItem;
+import com.atlascommerce.fulfillment.ShipmentRequest;
+import com.atlascommerce.fulfillment.Shipments;
 import com.atlascommerce.inventory.StockReservations;
+import com.atlascommerce.orders.internal.domain.Address;
 import com.atlascommerce.orders.internal.domain.Amounts;
 import com.atlascommerce.orders.internal.domain.Order;
 import com.atlascommerce.orders.internal.domain.OrderLine;
 import com.atlascommerce.orders.internal.domain.OrderState;
 import com.atlascommerce.orders.internal.persistence.OrderRepository;
+import com.atlascommerce.payments.PaymentStatus;
 import com.atlascommerce.payments.Payments;
 import com.atlascommerce.platform.AuditLog;
 import com.atlascommerce.platform.ConflictException;
@@ -42,6 +48,7 @@ public class OrderProcess {
   private final ShoppingCarts carts;
   private final StockReservations stock;
   private final Payments payments;
+  private final Shipments shipments;
   private final OrderEvents events;
   private final AuditLog audit;
   private final TransactionTemplate transaction;
@@ -53,6 +60,7 @@ public class OrderProcess {
       ShoppingCarts carts,
       StockReservations stock,
       Payments payments,
+      Shipments shipments,
       OrderEvents events,
       AuditLog audit,
       TransactionTemplate transaction,
@@ -62,6 +70,7 @@ public class OrderProcess {
     this.carts = carts;
     this.stock = stock;
     this.payments = payments;
+    this.shipments = shipments;
     this.events = events;
     this.audit = audit;
     this.transaction = transaction;
@@ -70,9 +79,11 @@ public class OrderProcess {
 
   /** Orders the customer's cart. Repeating the request returns the same order. */
   public OrderView place(PlaceOrder request) {
-    UUID id = findPlaced(request).orElseGet(() -> create(request)).getId();
-    tryToResume(id);
-    return queries.get(id);
+    Order order = findPlaced(request).orElseGet(() -> create(request));
+    if (order.getState().isUnfinished()) {
+      tryToResume(order.getId());
+    }
+    return queries.get(order.getId());
   }
 
   public OrderView cancelOwn(UUID customerId, UUID id) {
@@ -96,8 +107,11 @@ public class OrderProcess {
 
   /** Continues an order now, for example because an outage is over. */
   public OrderView retry(UUID id) {
-    transaction.executeWithoutResult(
-        status -> audit.record("order.retried", id, "State " + lock(id).getState()));
+    transaction.executeWithoutResult(status -> {
+      Order order = lock(id);
+      order.retryCapture();
+      audit.record("order.retried", id, "State " + order.getState());
+    });
     tryToResume(id);
     return queries.get(id);
   }
@@ -121,6 +135,7 @@ public class OrderProcess {
         });
   }
 
+  /** The customer does not wait for the steps after the confirmation. A job does them. */
   private void continueFrom(OrderState state, UUID id) {
     OrderState previous;
     do {
@@ -130,10 +145,13 @@ public class OrderProcess {
             case CREATED -> reserveStock(id);
             case INVENTORY_RESERVED -> authorizePayment(id);
             case PAYMENT_AUTHORIZED -> confirm(id);
+            case CONFIRMED -> requestShipment(id);
+            case READY_TO_SHIP -> capturePayment(id);
+            case SHIPPED, DELIVERED, DELIVERY_FAILED -> settle(id);
             case CANCELLING -> finishCancelling(id);
-            default -> previous;
+            case FULFILLMENT_PENDING, CANCELLED, REJECTED -> previous;
           };
-    } while (state != previous);
+    } while (state != previous && state.isUnfinished());
   }
 
   /** Saves only the type of the error, because its text can contain personal data. */
@@ -285,9 +303,75 @@ public class OrderProcess {
     return changeIf(OrderState.PAYMENT_AUTHORIZED, id, Order::confirm);
   }
 
-  /** The stock goes first, because others can buy it even if the payment provider is down. */
+  private OrderState requestShipment(UUID id) {
+    Order order = load(id);
+    if (order.getState() != OrderState.CONFIRMED) {
+      return order.getState();
+    }
+    // If the order is cancelled now, the cancellation also stops this shipment.
+    shipments.request(
+        new ShipmentRequest(
+            id,
+            stock.get(order.getReservationId()).warehouseId(),
+            order.getLines().stream()
+                .map(line -> new ShipmentItem(line.sku(), line.name(), line.quantity()))
+                .toList(),
+            deliveryAddress(order.getShippingAddress())));
+    return changeIf(OrderState.CONFIRMED, id, Order::shipmentRequested);
+  }
+
+  private static DeliveryAddress deliveryAddress(Address address) {
+    return new DeliveryAddress(
+        address.recipient(),
+        address.line1(),
+        address.line2(),
+        address.city(),
+        address.region(),
+        address.postalCode(),
+        address.country());
+  }
+
+  /** The parcel may leave only when we have the money. */
+  private OrderState capturePayment(UUID id) {
+    Order order = load(id);
+    UUID attempt = order.getCaptureAttempt();
+    if (order.getState() != OrderState.READY_TO_SHIP || attempt == null) {
+      return order.getState();
+    }
+    var payment = payments.capture(id, attempt);
+    if (payment == PaymentStatus.CAPTURED) {
+      shipments.release(id);
+    }
+    return changeIf(
+        OrderState.READY_TO_SHIP,
+        id,
+        current -> {
+          switch (payment) {
+            case CAPTURED -> current.captured();
+            case DECLINED -> current.captureRefused(attempt);
+            case UNKNOWN -> waitForProvider(current);
+            case AUTHORIZED, CANCELLED ->
+                throw new IllegalStateException("The payment of order " + id + " is " + payment);
+          }
+        });
+  }
+
+  /** Corrects the stock after the parcel has left, and returns the money if it never arrived. */
+  private OrderState settle(UUID id) {
+    Order order = load(id);
+    stock.consume(order.getReservationId());
+    if (order.getState() == OrderState.DELIVERY_FAILED) {
+      payments.refundRest(id, "The delivery failed.");
+    }
+    return changeIf(order.getState(), id, Order::settled);
+  }
+
+  /** The payment goes last, because the rest works even if the payment provider is down. */
   private OrderState finishCancelling(UUID id) {
     Order order = load(id);
+    if (order.wasConfirmed()) {
+      shipments.cancel(id);
+    }
     // Without a reservation, the order never got as far as the payment.
     if (order.getReservationId() != null) {
       stock.release(order.getReservationId());
@@ -307,11 +391,12 @@ public class OrderProcess {
     return state == OrderState.CANCELLING || state == OrderState.CANCELLED;
   }
 
-  /** Loads the order with its lines, for use outside a transaction. */
+  /** Loads the order with its lines and history, for use outside a transaction. */
   private Order load(UUID id) {
     return transaction.execute(status -> {
       Order order = lock(id);
       order.getLines();
+      order.getHistory();
       return order;
     });
   }

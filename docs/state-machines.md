@@ -23,7 +23,7 @@ stateDiagram-v2
     PAYMENT_AUTHORIZED --> CANCELLING: no stock, too late or cancel
     CONFIRMED --> CANCELLING: cancel
     FULFILLMENT_PENDING --> CANCELLING: cancel
-    READY_TO_SHIP --> CANCELLING: capture declined, manager cancels
+    READY_TO_SHIP --> CANCELLING: capture declined, then cancel
     CANCELLING --> CANCELLED: stock and payment released
 
     REJECTED --> [*]
@@ -38,6 +38,30 @@ stateDiagram-v2
 - The order state shows progress. The reservation has its own state and may
   expire while the order is still `INVENTORY_RESERVED`. When the payment
   succeeds later, the stock is reserved again.
+
+## Shipment
+
+```mermaid
+stateDiagram-v2
+    [*] --> REQUESTED
+    [*] --> CANCELLED: cancelled before it was requested
+    REQUESTED --> PICKING: someone collects the items
+    PICKING --> PACKED: parcel closed
+    PACKED --> READY_TO_SHIP: payment captured
+    READY_TO_SHIP --> SHIPPED: handed to the carrier
+    SHIPPED --> DELIVERED: delivery confirmed
+    SHIPPED --> DELIVERY_FAILED: carrier gave up
+
+    REQUESTED --> CANCELLED: order cancelled
+    PICKING --> CANCELLED: order cancelled
+    PACKED --> CANCELLED: order cancelled
+    DELIVERED --> [*]
+    DELIVERY_FAILED --> [*]
+    CANCELLED --> [*]
+```
+
+- Only one person can pick a shipment.
+- A failed attempt that the carrier repeats is a note, not a new state.
 
 ## Inventory reservation
 

@@ -33,14 +33,11 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
 
   long countByLastProblemNotNullAndCreatedAtBefore(Instant time);
 
-  /** Finds orders that a crash, an error or an unknown payment left unfinished. */
+  /** Finds orders with a next step, including those that a crash or an error interrupted. */
   @Query(
       """
       SELECT o.id FROM CustomerOrder o
       WHERE o.nextAttemptAt <= :now
-          AND o.state IN (
-              OrderState.CREATED, OrderState.INVENTORY_RESERVED, OrderState.PAYMENT_AUTHORIZED,
-              OrderState.CANCELLING)
       ORDER BY o.nextAttemptAt
       """)
   List<UUID> findUnfinished(Instant now, Limit limit);

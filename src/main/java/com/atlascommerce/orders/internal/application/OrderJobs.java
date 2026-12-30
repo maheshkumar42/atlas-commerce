@@ -3,6 +3,7 @@ package com.atlascommerce.orders.internal.application;
 import com.atlascommerce.orders.internal.persistence.OrderRepository;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
@@ -29,15 +30,26 @@ class OrderJobs {
     this.process = process;
   }
 
-  @Scheduled(initialDelay = 15, fixedDelay = 15, timeUnit = TimeUnit.SECONDS)
+  @Scheduled(initialDelay = 5, fixedDelay = 5, timeUnit = TimeUnit.SECONDS)
   void finishOrders() {
-    for (UUID id : orders.findUnfinished(Instant.now(), Limit.of(BATCH_SIZE))) {
+    List<UUID> due;
+    do {
+      due = orders.findUnfinished(Instant.now(), Limit.of(BATCH_SIZE));
+    } while (finishAll(due) && due.size() == BATCH_SIZE);
+  }
+
+  /** Returns false after an error, so that a broken database does not cause an endless loop. */
+  private boolean finishAll(List<UUID> due) {
+    boolean worked = true;
+    for (UUID id : due) {
       try {
         process.resume(id);
       } catch (RuntimeException e) {
         log.error("Could not finish order {}", id, e);
+        worked = false;
       }
     }
+    return worked;
   }
 
   @Scheduled(initialDelay = 1, fixedDelay = 5, timeUnit = TimeUnit.MINUTES)

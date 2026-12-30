@@ -240,7 +240,7 @@ class PaymentAdminApiTests {
 
   private void capture(String token) {
     payments.authorize(orderId, AMOUNT, token);
-    payments.capture(orderId);
+    payments.capture(orderId, UUID.randomUUID());
   }
 
   private Type discrepancy() {

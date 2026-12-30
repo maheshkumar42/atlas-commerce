@@ -64,6 +64,12 @@ class ReservationService implements StockReservations {
   }
 
   @Override
+  @Transactional(readOnly = true)
+  public StockReservation get(UUID reservationId) {
+    return view(reservations.findById(reservationId).orElseThrow(() -> notFound(reservationId)));
+  }
+
+  @Override
   @Transactional
   public boolean confirm(UUID reservationId) {
     Reservation reservation = lock(reservationId);
@@ -194,9 +200,11 @@ class ReservationService implements StockReservations {
   }
 
   private Reservation lock(UUID id) {
-    return reservations
-        .findAndLock(id)
-        .orElseThrow(() -> new NotFoundException("Reservation " + id + " does not exist."));
+    return reservations.findAndLock(id).orElseThrow(() -> notFound(id));
+  }
+
+  private static NotFoundException notFound(UUID id) {
+    return new NotFoundException("Reservation " + id + " does not exist.");
   }
 
   private static StockReservation view(Reservation reservation) {

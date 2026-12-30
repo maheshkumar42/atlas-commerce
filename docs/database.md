@@ -222,7 +222,9 @@ erDiagram
         uuid reservation_id "belongs to inventory"
         timestamptz reserved_until
         varchar payment_token "deleted after the payment"
-        timestamptz next_attempt_at "when a job continues it"
+        timestamptz next_attempt_at "when a job continues it, or empty"
+        varchar last_problem "why it could not continue"
+        uuid capture_attempt "empty after a refusal"
         bigint version
     }
     ORDER_LINE {
@@ -244,6 +246,41 @@ erDiagram
 
 An order copies the names, prices and address, so later changes elsewhere never
 affect it.
+
+## fulfillment
+
+```mermaid
+erDiagram
+    SHIPMENT ||--o{ SHIPMENT_ITEM : contains
+    SHIPMENT ||--|{ SHIPMENT_UPDATE : "went through"
+    SHIPMENT {
+        uuid id PK
+        uuid order_id UK "belongs to orders"
+        varchar state
+        uuid warehouse_id "belongs to inventory"
+        varchar recipient "with the rest of the address"
+        uuid picker_id "belongs to identity"
+        varchar carrier
+        varchar tracking_number
+        bigint version
+    }
+    SHIPMENT_ITEM {
+        uuid shipment_id PK
+        integer position PK
+        varchar sku
+        varchar name
+        integer quantity
+    }
+    SHIPMENT_UPDATE {
+        uuid shipment_id PK
+        integer position PK
+        varchar state
+        varchar note "shown to the customer"
+        timestamptz happened_at
+    }
+```
+
+The database rejects a parcel that left without a tracking number.
 
 ## payments
 

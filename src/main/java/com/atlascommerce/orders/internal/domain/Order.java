@@ -69,9 +69,11 @@ public class Order extends BaseEntity {
 
   private Instant reservedUntil;
 
-  /** When a job continues this order, if it is still unfinished then. */
-  @Column(nullable = false)
+  /** When a job continues this order, or null while there is nothing to do. */
   private Instant nextAttemptAt;
+
+  /** Identifies one attempt to take the money. Null before the first one and after a refusal. */
+  private UUID captureAttempt;
 
   /** Why the last attempt failed, or null. */
   @Column(length = 200)
@@ -109,7 +111,6 @@ public class Order extends BaseEntity {
     this.shippingAddress = shippingAddress;
     this.paymentToken = paymentToken;
     change(OrderState.CREATED, null);
-    planNextAttempt(Instant.now());
   }
 
   /** Tells whether a repeated request asks for the same thing as the first one. */
@@ -117,13 +118,16 @@ public class Order extends BaseEntity {
     return shippingAddress.equals(address) && getTotal().equals(total);
   }
 
+  /** Does nothing if no job has to continue the order. */
   public void planNextAttempt(Instant now) {
-    nextAttemptAt = Backoff.nextAttempt(history.getLast().changedAt(), now);
+    if (nextAttemptAt != null) {
+      nextAttemptAt = Backoff.nextAttempt(history.getLast().changedAt(), now);
+    }
   }
 
   /** Remembers why the order could not continue, unless another attempt has finished it. */
   public void attemptFailed(String problem) {
-    if (state.isUnfinished()) {
+    if (nextAttemptAt != null) {
       lastProblem = problem;
     }
   }
@@ -157,6 +161,81 @@ public class Order extends BaseEntity {
     moveTo(OrderState.CONFIRMED, null);
   }
 
+  public void shipmentRequested() {
+    moveTo(OrderState.FULFILLMENT_PENDING, null);
+  }
+
+  /** The parcel is packed, so we take the money. Has no effect on a cancelled order. */
+  public void packed() {
+    if (state == OrderState.CONFIRMED) {
+      // The warehouse was faster than we could save that we asked it.
+      shipmentRequested();
+    }
+    if (state == OrderState.FULFILLMENT_PENDING) {
+      moveTo(OrderState.READY_TO_SHIP, null);
+      captureAttempt = UUID.randomUUID();
+    }
+  }
+
+  /** The money is ours. Now the order waits for the carrier. */
+  public void captured() {
+    waitForOthers();
+  }
+
+  /**
+   * The provider refused to take the money. A manager must now retry or cancel.
+   *
+   * @param attempt ignored if a newer attempt has started
+   */
+  public void captureRefused(UUID attempt) {
+    if (attempt.equals(captureAttempt)) {
+      captureAttempt = null;
+      waitForOthers();
+      lastProblem = "The payment provider refused to take the money.";
+    }
+  }
+
+  /** Allows one more attempt after a refusal. */
+  public void retryCapture() {
+    if (isCaptureRefused()) {
+      captureAttempt = UUID.randomUUID();
+      nextAttemptAt = Instant.now();
+      lastProblem = null;
+    }
+  }
+
+  private boolean isCaptureRefused() {
+    return state == OrderState.READY_TO_SHIP && captureAttempt == null;
+  }
+
+  public void shipped() {
+    if (!state.hasLeftTheWarehouse()) {
+      moveTo(OrderState.SHIPPED, null);
+    }
+  }
+
+  /** Also works if we did not hear yet that the parcel was shipped. */
+  public void delivered() {
+    shipped();
+    moveTo(OrderState.DELIVERED, null);
+  }
+
+  /** Also works if we did not hear yet that the parcel was shipped. */
+  public void deliveryFailed() {
+    shipped();
+    moveTo(OrderState.DELIVERY_FAILED, null);
+  }
+
+  /** The stock, and after a failed delivery the money, are correct again. */
+  public void settled() {
+    waitForOthers();
+  }
+
+  private void waitForOthers() {
+    nextAttemptAt = null;
+    lastProblem = null;
+  }
+
   public void reject(String reason) {
     moveTo(OrderState.REJECTED, reason);
   }
@@ -170,7 +249,7 @@ public class Order extends BaseEntity {
     if (state == OrderState.CANCELLING || state == OrderState.CANCELLED) {
       return false;
     }
-    if (!state.canBeCancelled()) {
+    if (!state.canBeCancelled() && !isCaptureRefused()) {
       throw new ConflictException("An order that is " + state + " cannot be cancelled.");
     }
     moveTo(OrderState.CANCELLING, reason);
@@ -190,12 +269,21 @@ public class Order extends BaseEntity {
   }
 
   private void change(OrderState next, String reason) {
+    Instant now = Instant.now();
     this.state = next;
     lastProblem = null;
+    nextAttemptAt =
+        switch (next) {
+          // The current request continues. If it fails, a job does.
+          case CREATED, INVENTORY_RESERVED, PAYMENT_AUTHORIZED, CANCELLING ->
+              Backoff.nextAttempt(now, now);
+          case CONFIRMED, READY_TO_SHIP, SHIPPED, DELIVERED, DELIVERY_FAILED -> now;
+          case FULFILLMENT_PENDING, CANCELLED, REJECTED -> null;
+        };
     if (next != OrderState.CREATED && next != OrderState.INVENTORY_RESERVED) {
       paymentToken = null;
     }
-    history.add(new StateChange(next, reason, Instant.now()));
+    history.add(new StateChange(next, reason, now));
   }
 
   public Map<String, Integer> getQuantities() {
@@ -244,6 +332,15 @@ public class Order extends BaseEntity {
 
   public Instant getReservedUntil() {
     return reservedUntil;
+  }
+
+  public UUID getCaptureAttempt() {
+    return captureAttempt;
+  }
+
+  /** Whether the warehouse may already know about the order. */
+  public boolean wasConfirmed() {
+    return history.stream().anyMatch(change -> change.state() == OrderState.CONFIRMED);
   }
 
   public Instant getNextAttemptAt() {

@@ -49,6 +49,7 @@ flowchart TD
 
 | Aggregate   | Contains                                   | Protects                     |
 | ----------- | ------------------------------------------ | ---------------------------- |
+| Shipment    | Order ID, address, items, tracking, state  | BR-10                        |
 | StockItem   | SKU, warehouse, on hand, reserved          | BR-01, BR-02                 |
 | Reservation | Order ID, warehouse, items, expiry, state  | BR-10                        |
 | Order       | Customer ID, items, address, totals, state | BR-04, BR-09, BR-10          |
@@ -70,7 +71,7 @@ Value objects have no identity, never change and validate themselves.
 
 ## Domain events
 
-An event is a fact that has already happened. `orders` and `payments` publish theirs,
+An event is a fact that has already happened. `orders`, `payments` and `fulfillment` publish theirs,
 as described in [events](events.md). The others follow when something needs them.
 
 | Module      | Events                                                                                                    |

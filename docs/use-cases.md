@@ -128,3 +128,29 @@ BR numbers refer to `prd.md`.
 | Application crashes                   | Resume the remaining steps. Each one is safe to repeat.      |
 
 **Outcome:** The order is cancelled with no stock or money held.
+
+## UC-05: Ship an order
+
+- **Primary actor:** Warehouse manager
+- **Preconditions:** The order is confirmed.
+
+**Main flow**
+
+1. The system asks the warehouse that holds the stock to pack the order.
+2. The warehouse manager picks the items and packs them.
+3. The system captures the payment (UC-03) and allows the parcel to leave.
+4. The warehouse manager hands it to the carrier and enters the tracking number.
+5. The system removes the units from the stock.
+6. The warehouse manager enters news from the carrier until the parcel is delivered.
+   The customer can follow it.
+
+**Failure scenarios**
+
+| Failure                          | Result                                                       |
+| -------------------------------- | ------------------------------------------------------------ |
+| Order cancelled before packing   | The shipment becomes `CANCELLED`, and every further step is refused. |
+| An item is missing on the shelf  | An order manager cancels the order.                          |
+| Capture declined                 | The parcel stays. An order manager retries or cancels.       |
+| Carrier gives up                 | Order becomes `DELIVERY_FAILED`, and all the money goes back. |
+
+**Outcome:** The customer has the parcel and paid once, or got the money back.

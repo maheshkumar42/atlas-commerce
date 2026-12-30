@@ -102,12 +102,12 @@ class PaymentTests {
   @Test
   void aNewCaptureAfterARefusalUsesANewKey() {
     var payment = authorized();
-    payment.startCapturing();
+    payment.startCapturing(UUID.randomUUID());
     UUID first = payment.getPendingOperation().orElseThrow().key();
     payment.declined(first, "bank_refused");
     assertThat(payment.getState()).isEqualTo(PaymentState.CAPTURE_FAILED);
 
-    payment.startCapturing();
+    payment.startCapturing(UUID.randomUUID());
 
     assertThat(payment.getPendingOperation().orElseThrow().key()).isNotEqualTo(first);
   }
@@ -130,7 +130,7 @@ class PaymentTests {
 
   private static Payment captured() {
     var payment = authorized();
-    payment.startCapturing();
+    payment.startCapturing(UUID.randomUUID());
     payment.succeeded(payment.getPendingOperation().orElseThrow().key(), "auth_1");
     return payment;
   }

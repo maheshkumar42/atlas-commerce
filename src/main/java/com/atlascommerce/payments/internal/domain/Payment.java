@@ -66,7 +66,7 @@ public class Payment extends BaseEntity {
   public static Payment authorizing(UUID orderId, Money amount, String token) {
     var payment = new Payment(orderId, amount, PaymentState.AUTHORIZATION_PENDING);
     payment.token = token;
-    payment.operations.add(Operation.start(Operation.Type.AUTHORIZE));
+    payment.operations.add(Operation.start(UUID.randomUUID(), Operation.Type.AUTHORIZE));
     return payment;
   }
 
@@ -76,10 +76,11 @@ public class Payment extends BaseEntity {
   }
 
   /** Starts taking the money that is held. A new attempt after a refusal gets a new key. */
-  public void startCapturing() {
-    if (isHoldingMoney()) {
+  public void startCapturing(UUID attempt) {
+    boolean isNew = operations.stream().noneMatch(operation -> operation.key().equals(attempt));
+    if (isHoldingMoney() && isNew) {
       moveTo(PaymentState.CAPTURE_PENDING);
-      operations.add(Operation.start(Operation.Type.CAPTURE));
+      operations.add(Operation.start(attempt, Operation.Type.CAPTURE));
     }
   }
 
@@ -87,7 +88,7 @@ public class Payment extends BaseEntity {
   public void startVoiding() {
     if (isHoldingMoney()) {
       moveTo(PaymentState.VOID_PENDING);
-      operations.add(Operation.start(Operation.Type.VOID));
+      operations.add(Operation.start(UUID.randomUUID(), Operation.Type.VOID));
     }
   }
 

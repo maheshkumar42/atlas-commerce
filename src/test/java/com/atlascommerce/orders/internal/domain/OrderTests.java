@@ -114,6 +114,56 @@ class OrderTests {
   }
 
   @Test
+  void anOldRefusalDoesNotStopANewAttempt() {
+    var order = packedOrder();
+    var first = order.getCaptureAttempt();
+    assertThatExceptionOfType(ConflictException.class)
+        .isThrownBy(() -> order.startCancelling(null));
+
+    order.captureRefused(first);
+    assertThat(order.getNextAttemptAt()).isNull();
+    assertThat(order.getLastProblem()).isNotNull();
+
+    order.retryCapture();
+    order.captureRefused(first);
+    assertThat(order.getCaptureAttempt()).isNotNull().isNotEqualTo(first);
+    assertThat(order.getNextAttemptAt()).isNotNull();
+    assertThat(order.getLastProblem()).isNull();
+  }
+
+  @Test
+  void aRefusedOrderCanBeCancelled() {
+    var order = packedOrder();
+    order.captureRefused(order.getCaptureAttempt());
+
+    assertThat(order.startCancelling(null)).isTrue();
+    order.packed();
+    assertThat(order.getState()).isEqualTo(OrderState.CANCELLING);
+  }
+
+  @Test
+  void followsTheShipmentEvenIfAnEventIsLate() {
+    var order = packedOrder();
+    order.delivered();
+    order.shipped();
+
+    assertThat(order.getState()).isEqualTo(OrderState.DELIVERED);
+    assertThat(order.getHistory())
+        .extracting(StateChange::state)
+        .endsWith(OrderState.READY_TO_SHIP, OrderState.SHIPPED, OrderState.DELIVERED);
+  }
+
+  /** The warehouse packed it before we saved that we asked for it. */
+  private static Order packedOrder() {
+    var order = order();
+    order.stockReserved(UUID.randomUUID(), NOW);
+    order.paymentAuthorized();
+    order.confirm();
+    order.packed();
+    return order;
+  }
+
+  @Test
   void remembersAProblemUntilTheOrderContinues() {
     var order = order();
     order.attemptFailed("Down");

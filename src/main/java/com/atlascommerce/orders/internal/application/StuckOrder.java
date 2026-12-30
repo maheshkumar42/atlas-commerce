@@ -9,7 +9,7 @@ import java.util.UUID;
  * An order whose last attempt to continue failed.
  *
  * @param problem why it failed. The log has the details.
- * @param nextAttemptAt when we try again without help
+ * @param nextAttemptAt when we try again without help, or null if a manager must decide
  */
 public record StuckOrder(
     UUID id, OrderState state, String problem, Instant placedAt, Instant nextAttemptAt) {

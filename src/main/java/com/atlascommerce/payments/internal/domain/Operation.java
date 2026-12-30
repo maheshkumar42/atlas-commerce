@@ -34,8 +34,8 @@ public record Operation(
     DECLINED
   }
 
-  static Operation start(Type type) {
-    return new Operation(UUID.randomUUID(), type, Result.PENDING, null, Instant.now(), null);
+  static Operation start(UUID key, Type type) {
+    return new Operation(key, type, Result.PENDING, null, Instant.now(), null);
   }
 
   Operation finish(Result result, String detail) {

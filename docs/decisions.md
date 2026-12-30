@@ -240,7 +240,7 @@ and link to its replacement.
 - **Context:** Placing or cancelling an order changes several modules, and the
   application can stop between two steps.
 - **Decision:** Each step is saved on its own and is safe to repeat. The request
-  runs the steps at once. A job every 15 seconds continues orders that were left
+  runs the steps at once. A job every few seconds continues orders that were left
   unfinished for a minute, and cancels orders that were not paid in time.
 - **Alternatives:** One transaction across all modules, which breaks as soon as a
   module or the payment provider is remote.
@@ -263,7 +263,7 @@ and link to its replacement.
 
 - **Status:** Accepted. Changes when the job of ADR-021 runs. ADR-031 adds a time limit.
 - **Context:** While the payment provider is down, every new order stays
-  unfinished. Asking for all of them every 15 seconds would make things worse.
+  unfinished. Asking for all of them every few seconds would make things worse.
 - **Decision:** Each order stores the time of its next attempt. It waits half as
   long as it has been stuck, between a minute and an hour. An order is never
   cancelled only because its payment has no result yet.
@@ -385,3 +385,27 @@ and link to its replacement.
   repeat. We do that by hand before a release.
 - **Consequences:** A new step is tested without a new test. The tests take up to a
   minute.
+
+## ADR-033: Calls start the shipping, events report its progress
+
+- **Status:** Accepted
+- **Context:** `orders` needs an answer when it requests or cancels a shipment. Packing and
+  delivery take hours or days, so nobody can wait for them.
+- **Decision:** `orders` calls `fulfillment` directly, and `fulfillment` answers later with
+  events. The consumer only saves the new state of the order. A job then takes the payment
+  or corrects the stock.
+- **Alternatives:** Only events, where a cancellation could arrive after the parcel has left;
+  calling the payment provider in the consumer, where one slow payment stops all orders.
+- **Consequences:** After packing, it takes some seconds until the parcel may leave. While
+  Kafka is down, packed parcels wait.
+
+## ADR-034: One ID for each attempt to take the money
+
+- **Status:** Accepted
+- **Context:** After a refusal, a manager can try again or cancel. An older attempt that is
+  still running must not take the money after the cancellation.
+- **Decision:** The order saves an ID before each attempt. Repeating the same ID never starts
+  a new attempt. A refusal deletes the ID, and only then the order can be cancelled.
+- **Alternatives:** Trying again automatically, which annoys the customer's bank and usually
+  fails again.
+- **Consequences:** Every refused payment needs a decision by a manager.

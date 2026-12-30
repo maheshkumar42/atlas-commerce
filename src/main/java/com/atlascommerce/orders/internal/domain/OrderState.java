@@ -26,9 +26,13 @@ public enum OrderState {
     return this == CREATED || this == INVENTORY_RESERVED || this == PAYMENT_AUTHORIZED;
   }
 
-  /** Whether a job continues the order until it reaches another state. */
-  boolean isUnfinished() {
+  /** Whether the purchase, or its cancellation, still has to finish. */
+  public boolean isUnfinished() {
     return isBeingPlaced() || this == CANCELLING;
+  }
+
+  boolean hasLeftTheWarehouse() {
+    return this == SHIPPED || this == DELIVERED || this == DELIVERY_FAILED;
   }
 
   /** From READY_TO_SHIP on, the payment is being taken, so it is too late to simply cancel. */

@@ -15,6 +15,7 @@ public final class Access {
   public static final String MANAGE_CATALOG = "hasAuthority('catalog:manage')";
   public static final String READ_STOCK = "hasAuthority('stock:read')";
   public static final String MANAGE_STOCK = "hasAuthority('stock:manage')";
+  public static final String MANAGE_SHIPMENTS = "hasAuthority('shipments:manage')";
   public static final String MANAGE_USERS = "hasAuthority('users:manage')";
   public static final String READ_REPORTS = "hasAuthority('reports:read')";
   public static final String MANAGE_EVENTS = "hasAuthority('events:manage')";

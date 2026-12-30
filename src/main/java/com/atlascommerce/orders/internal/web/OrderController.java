@@ -1,5 +1,6 @@
 package com.atlascommerce.orders.internal.web;
 
+import com.atlascommerce.fulfillment.ShipmentTracking;
 import com.atlascommerce.orders.internal.application.OrderProcess;
 import com.atlascommerce.orders.internal.application.OrderQueries;
 import com.atlascommerce.orders.internal.application.OrderSummary;
@@ -83,6 +84,12 @@ class OrderController {
   @GetMapping("/{id}")
   OrderView get(@PathVariable UUID id, Principal customer) {
     return orders.getOwn(CurrentUser.id(customer), id);
+  }
+
+  /** Where the parcel is. */
+  @GetMapping("/{id}/shipment")
+  ShipmentTracking getShipment(@PathVariable UUID id, Principal customer) {
+    return orders.getOwnShipment(CurrentUser.id(customer), id);
   }
 
   @PostMapping("/{id}/cancel")

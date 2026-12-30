@@ -1,5 +1,7 @@
 package com.atlascommerce.orders.internal.application;
 
+import com.atlascommerce.fulfillment.ShipmentTracking;
+import com.atlascommerce.fulfillment.Shipments;
 import com.atlascommerce.orders.internal.domain.OrderState;
 import com.atlascommerce.orders.internal.persistence.OrderRepository;
 import com.atlascommerce.platform.NotFoundException;
@@ -18,9 +20,11 @@ public class OrderQueries {
   private static final Sort NEWEST_FIRST = Sort.by("id").descending();
 
   private final OrderRepository orders;
+  private final Shipments shipments;
 
-  OrderQueries(OrderRepository orders) {
+  OrderQueries(OrderRepository orders, Shipments shipments) {
     this.orders = orders;
+    this.shipments = shipments;
   }
 
   /** Someone else's order looks the same as one that does not exist. */
@@ -33,6 +37,17 @@ public class OrderQueries {
 
   public OrderView get(UUID id) {
     return orders.findById(id).map(OrderView::of).orElseThrow(() -> notFound(id));
+  }
+
+  public ShipmentTracking getOwnShipment(UUID customerId, UUID id) {
+    getOwn(customerId, id);
+    return getShipment(id);
+  }
+
+  public ShipmentTracking getShipment(UUID id) {
+    return shipments
+        .find(id)
+        .orElseThrow(() -> new NotFoundException("Order " + id + " has no shipment yet."));
   }
 
   public PageView<OrderSummary> findOwn(UUID customerId, int page, int size) {

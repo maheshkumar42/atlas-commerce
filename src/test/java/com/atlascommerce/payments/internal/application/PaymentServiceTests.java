@@ -37,6 +37,7 @@ class PaymentServiceTests {
   @Autowired private TransactionTemplate transaction;
 
   private final UUID orderId = UUID.randomUUID();
+  private UUID attempt = UUID.randomUUID();
 
   @Test
   void holdsTheMoneyOnce() {
@@ -119,8 +120,8 @@ class PaymentServiceTests {
   void takesTheMoneyOnce() {
     authorize("tok_approved");
 
-    assertThat(payments.capture(orderId)).isEqualTo(PaymentStatus.CAPTURED);
-    assertThat(payments.capture(orderId)).isEqualTo(PaymentStatus.CAPTURED);
+    assertThat(payments.capture(orderId, attempt)).isEqualTo(PaymentStatus.CAPTURED);
+    assertThat(payments.capture(orderId, attempt)).isEqualTo(PaymentStatus.CAPTURED);
 
     assertThat(records()).containsOnlyOnce("CAPTURED");
     assertThat(operations()).containsExactly("AUTHORIZE SUCCEEDED", "CAPTURE SUCCEEDED");
@@ -131,8 +132,8 @@ class PaymentServiceTests {
   void aLostAnswerToACaptureIsFinishedLater() {
     authorize("tok_capture_lost");
 
-    assertThat(payments.capture(orderId)).isEqualTo(PaymentStatus.UNKNOWN);
-    assertThat(payments.capture(orderId)).isEqualTo(PaymentStatus.CAPTURED);
+    assertThat(payments.capture(orderId, attempt)).isEqualTo(PaymentStatus.UNKNOWN);
+    assertThat(payments.capture(orderId, attempt)).isEqualTo(PaymentStatus.CAPTURED);
 
     assertThat(operations()).containsExactly("AUTHORIZE SUCCEEDED", "CAPTURE SUCCEEDED");
   }
@@ -140,22 +141,46 @@ class PaymentServiceTests {
   @Test
   void aRefusedCaptureCanBeTriedAgainOrCancelled() {
     authorize("tok_capture_declined");
-    assertThat(payments.capture(orderId)).isEqualTo(PaymentStatus.DECLINED);
-    assertThat(payments.capture(orderId)).isEqualTo(PaymentStatus.CAPTURED);
+    assertThat(payments.capture(orderId, attempt)).isEqualTo(PaymentStatus.DECLINED);
+    assertThat(payments.capture(orderId, attempt)).isEqualTo(PaymentStatus.DECLINED);
+    attempt = UUID.randomUUID();
+    assertThat(payments.capture(orderId, attempt)).isEqualTo(PaymentStatus.CAPTURED);
 
     UUID other = UUID.randomUUID();
     payments.authorize(other, AMOUNT, "tok_capture_declined");
-    payments.capture(other);
+    attempt = UUID.randomUUID();
+    payments.capture(other, attempt);
     assertThat(payments.cancel(other, AMOUNT)).isTrue();
-    assertThat(payments.capture(other)).isEqualTo(PaymentStatus.CANCELLED);
+    assertThat(payments.capture(other, attempt)).isEqualTo(PaymentStatus.CANCELLED);
     assertThat(PaymentSimulatorProcess.recordsOf(other.toString())).contains("VOIDED");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"tok_refund_lost", "tok_refund_declined"})
+  void refundsTheRestOnce(String token) {
+    authorize(token);
+    payments.capture(orderId, attempt);
+
+    payments.refundRest(orderId, "Test");
+    payments.refundRest(orderId, "Test");
+
+    assertThat(
+            jdbc.sql(
+                    """
+                    SELECT r.amount FROM payments.refund r
+                    JOIN payments.payment p ON p.id = r.payment_id WHERE p.order_id = ?
+                    """)
+                .param(orderId)
+                .query(BigDecimal.class)
+                .list())
+        .containsExactly(AMOUNT.amount());
   }
 
   @Test
   void onlyAnAuthorizedPaymentCanBeCaptured() {
     authorize("tok_declined");
 
-    assertThatIllegalStateException().isThrownBy(() -> payments.capture(orderId));
+    assertThatIllegalStateException().isThrownBy(() -> payments.capture(orderId, attempt));
   }
 
   @Test

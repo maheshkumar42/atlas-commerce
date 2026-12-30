@@ -30,16 +30,19 @@ class PaymentService implements Payments {
 
   private final PaymentRepository payments;
   private final PaymentProvider provider;
+  private final RefundService refunds;
   private final PaymentEvents events;
   private final TransactionTemplate transaction;
 
   PaymentService(
       PaymentRepository payments,
       PaymentProvider provider,
+      RefundService refunds,
       PaymentEvents events,
       TransactionTemplate transaction) {
     this.payments = payments;
     this.provider = provider;
+    this.refunds = refunds;
     this.events = events;
     this.transaction = transaction;
   }
@@ -60,9 +63,9 @@ class PaymentService implements Payments {
   }
 
   @Override
-  public PaymentStatus capture(UUID orderId) {
+  public PaymentStatus capture(UUID orderId, UUID attempt) {
     requireNoTransaction();
-    Payment payment = change(orderId, Payment::startCapturing);
+    Payment payment = change(orderId, saved -> saved.startCapturing(attempt));
     if (payment.getState() == PaymentState.CAPTURE_PENDING) {
       payment = finishPending(payment);
     }
@@ -97,6 +100,12 @@ class PaymentService implements Payments {
           throw new IllegalStateException(
               "The payment of order " + orderId + " is already " + payment.getState());
     };
+  }
+
+  @Override
+  public void refundRest(UUID orderId, String reason) {
+    requireNoTransaction();
+    refunds.refundRest(orderId, reason);
   }
 
   /** Sends the pending operation to the provider, again if necessary, and saves the answer. */

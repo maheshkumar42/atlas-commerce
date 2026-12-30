@@ -19,10 +19,11 @@ public interface Payments {
 
   /**
    * Takes the money that is held, when the order is ready to ship. Call it again after {@link
-   * PaymentStatus#UNKNOWN}: the money is never taken twice. Calling it after {@link
-   * PaymentStatus#DECLINED} is a new attempt.
+   * PaymentStatus#UNKNOWN}: the money is never taken twice.
+   *
+   * @param attempt a new ID after {@link PaymentStatus#DECLINED}, or else the same as before
    */
-  PaymentStatus capture(UUID orderId);
+  PaymentStatus capture(UUID orderId, UUID attempt);
 
   /**
    * Makes sure that no money is held for the order, now or later.
@@ -30,4 +31,10 @@ public interface Payments {
    * @return false when the provider has not confirmed it yet. Call it again later.
    */
   boolean cancel(UUID orderId, Money amount);
+
+  /**
+   * Returns everything that was not refunded yet, once for each order. If the provider does not
+   * answer, this module asks again later.
+   */
+  void refundRest(UUID orderId, String reason);
 }

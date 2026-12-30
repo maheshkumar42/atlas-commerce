@@ -46,6 +46,8 @@ the ID is already there and nothing happens.
 Events of different topics arrive in any order, and so does a dead letter that is
 retried later. Consumers must get the same result in every order.
 
+Two modules read events: `reporting` builds the reports, and `orders` follows the shipments.
+
 ## Finding and fixing problems
 
 System admins use these endpoints:
@@ -68,7 +70,7 @@ Kafka keeps our events forever, because a rebuild needs all of them.
 
 Each module has one topic. The order ID is the key, so Kafka puts all events of an
 order in the same partition, which keeps them in order. There is no order between
-the two topics.
+the topics.
 
 | Topic | Type | When |
 |---|---|---|
@@ -82,6 +84,10 @@ the two topics.
 | | `payment.capture-failed.v1` | The provider refused to take the money |
 | | `payment.voided.v1` | The held money was released |
 | | `payment.refunded.v1` | One refund reached the customer |
+| `atlas.shipments` | `shipment.packed.v1` | The parcel is packed, but maybe not paid |
+| | `shipment.shipped.v1` | The carrier has it |
+| | `shipment.delivered.v1` | The customer has it |
+| | `shipment.delivery-failed.v1` | The carrier gave up |
 
 ## Format
 

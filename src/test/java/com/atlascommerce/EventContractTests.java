@@ -2,6 +2,7 @@ package com.atlascommerce;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.atlascommerce.fulfillment.ShipmentEvent;
 import com.atlascommerce.orders.OrderEvent;
 import com.atlascommerce.payments.PaymentEvent;
 import com.atlascommerce.platform.DomainEvent;
@@ -74,11 +75,20 @@ class EventContractTests {
             new PaymentEvent.Refunded(ORDER, OTHER, AMOUNT),
             "atlas.payments",
             "payment.refunded.v1",
-            "{%s,\"refundId\":\"%s\",\"amount\":%s}".formatted(ORDER_JSON, OTHER, AMOUNT_JSON)));
+            "{%s,\"refundId\":\"%s\",\"amount\":%s}".formatted(ORDER_JSON, OTHER, AMOUNT_JSON)),
+        shipment(new ShipmentEvent.Packed(ORDER, OTHER), "shipment.packed.v1"),
+        shipment(new ShipmentEvent.Shipped(ORDER, OTHER), "shipment.shipped.v1"),
+        shipment(new ShipmentEvent.Delivered(ORDER, OTHER), "shipment.delivered.v1"),
+        shipment(new ShipmentEvent.DeliveryFailed(ORDER, OTHER), "shipment.delivery-failed.v1"));
   }
 
   private static Contract payment(PaymentEvent event, String type) {
     return new Contract(event, "atlas.payments", type, PAYMENT_JSON);
+  }
+
+  private static Contract shipment(ShipmentEvent event, String type) {
+    return new Contract(
+        event, "atlas.shipments", type, "{%s,\"shipmentId\":\"%s\"}".formatted(ORDER_JSON, OTHER));
   }
 
   @ParameterizedTest
@@ -106,7 +116,7 @@ class EventContractTests {
 
     assertThat(tested.keySet())
         .containsExactlyInAnyOrderElementsOf(
-            Stream.of(OrderEvent.class, PaymentEvent.class)
+            Stream.of(OrderEvent.class, PaymentEvent.class, ShipmentEvent.class)
                 .<Class<?>>flatMap(type -> Stream.of(type.getPermittedSubclasses()))
                 .toList());
   }

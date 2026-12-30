@@ -7,10 +7,7 @@ import com.atlascommerce.TestcontainersConfiguration;
 import com.atlascommerce.cart.internal.application.CartService;
 import com.atlascommerce.orders.internal.application.OrderProcess;
 import com.atlascommerce.orders.internal.application.PlaceOrder;
-import com.atlascommerce.orders.internal.domain.Address;
 import com.atlascommerce.orders.internal.domain.OrderState;
-import com.atlascommerce.platform.Money;
-import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.Random;
 import java.util.UUID;
@@ -32,7 +29,7 @@ import org.springframework.util.StringUtils;
  * stock and the money once. Or there is no order, and we hold nothing.
  */
 @SpringBootTest
-@Import({TestcontainersConfiguration.class, Crashes.Configuration.class})
+@Import({TestcontainersConfiguration.class, Crashes.Configuration.class, TestShop.class})
 class OrderCrashTests {
 
   private static final int RANDOM_RUNS = 70;
@@ -60,12 +57,12 @@ class OrderCrashTests {
     }
   }
 
-  /** One customer with a cart, and a product that nobody else buys. */
   private record Purchase(Story story, String sku, PlaceOrder request) {}
 
   @Autowired private OrderProcess process;
   @Autowired private CartService carts;
   @Autowired private JdbcClient jdbc;
+  @Autowired private TestShop shop;
 
   @ParameterizedTest
   @EnumSource
@@ -196,37 +193,8 @@ class OrderCrashTests {
   }
 
   private Purchase prepare(Story story) {
-    UUID customer = UUID.randomUUID();
-    String sku = "SKU-" + UUID.randomUUID().toString().substring(0, 18).toUpperCase();
-    addProduct(sku, story.unitsInStock);
-    carts.setQuantity(customer, sku, 2);
-    var address = new Address("Ana Diaz", "1 Main St", null, "Austin", "TX", "78701", "US");
-    return new Purchase(
-        story,
-        sku,
-        new PlaceOrder(
-            customer, UUID.randomUUID(), address, story.token, Money.usd(new BigDecimal("49.19"))));
-  }
-
-  private void addProduct(String sku, int unitsInStock) {
-    UUID id = UUID.randomUUID();
-    jdbc.sql(
-            """
-            WITH category AS (
-                INSERT INTO catalog.category VALUES (:id, :sku, 0, now(), now())),
-            product AS (
-                INSERT INTO catalog.product
-                VALUES (:id, :sku, 'Shirt', '', 20, 'USD', :id, true, 0, now(), now())),
-            warehouse AS (
-                INSERT INTO inventory.warehouse
-                VALUES (:id, left(:sku, 20), 'Warehouse', true, 0, now(), now()))
-            INSERT INTO inventory.stock_item (sku, warehouse_id, on_hand)
-            VALUES (:sku, :id, :units)
-            """)
-        .param("id", id)
-        .param("sku", sku)
-        .param("units", unitsInStock)
-        .update();
+    var purchase = shop.prepare(story.token, story.unitsInStock);
+    return new Purchase(story, purchase.sku(), purchase.request());
   }
 
   /** Only an active reservation can expire. */

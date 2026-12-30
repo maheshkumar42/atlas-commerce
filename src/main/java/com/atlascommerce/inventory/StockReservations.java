@@ -18,6 +18,9 @@ public interface StockReservations {
    */
   Optional<StockReservation> reserve(UUID orderId, Map<String, Integer> quantities);
 
+  /** Finds a reservation, even if it has ended. */
+  StockReservation get(UUID reservationId);
+
   /**
    * Keeps the stock until the order ships or is cancelled.
    *
