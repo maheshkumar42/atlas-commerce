@@ -29,6 +29,8 @@ probably stolen.
 - Changing a password needs the current one. Resetting it needs a code from an
   email, which works once, for 30 minutes.
 - Both end every login of the user and send a warning email.
+- Emails about orders are stored without the address. Order managers can see that an email was
+  sent, but not to which address.
 - Asking for a code gives the same answer whether or not the account exists.
 
 ## Protection against attacks
@@ -52,7 +54,7 @@ A correct password or a password reset clears the count of password checks.
 
 Every change to users, products, categories, promotions, warehouses, stock and shipments
 is saved with the user who made it, in the same transaction. So are refunds, orders
-that a manager cancels or retries, repairs of events, logins, blocked logins and suspected token theft. System
+that a manager cancels or retries, emails that are sent again, repairs of events, logins, blocked logins and suspected token theft. System
 admins read it with `GET /api/v1/audit-entries`. A database trigger rejects edits and deletes.
 
 ## Known limits

@@ -7,8 +7,9 @@ never oversold and customers are never charged twice, even when systems fail.
 
 **Status:** in development. The catalog, inventory, security, cart and orders are ready.
 So are payments, refunds and the daily comparison with the payment provider. Orders and
-payments publish events to Kafka, and the sales reports are built from them. Warehouses
-pick, pack and ship orders, and customers can follow their parcels.
+payments publish events to Kafka, and the reports are built from them. Warehouses
+pick, pack and ship orders. Customers follow their parcels and get an email about every
+important step.
 
 ## Technology
 
@@ -75,6 +76,7 @@ docker compose --profile app up -d --build
 - [Architecture](docs/architecture.md)
 - [Order process](docs/order-process.md)
 - [Events](docs/events.md)
+- [Emails and reports](docs/emails-and-reports.md)
 - [Decisions](docs/decisions.md)
 - [Development standards](CONTRIBUTING.md)
 - [Performance](docs/performance.md)

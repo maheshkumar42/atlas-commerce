@@ -1,5 +1,6 @@
 package com.atlascommerce.identity.internal.application;
 
+import com.atlascommerce.identity.Customers;
 import com.atlascommerce.identity.internal.domain.Role;
 import com.atlascommerce.identity.internal.domain.UserAccount;
 import com.atlascommerce.identity.internal.persistence.LoginSessionRepository;
@@ -9,6 +10,7 @@ import com.atlascommerce.platform.ConflictException;
 import com.atlascommerce.platform.Constraints;
 import com.atlascommerce.platform.NotFoundException;
 import com.atlascommerce.platform.Versions;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
@@ -19,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
-public class UserService {
+public class UserService implements Customers {
 
   private final UserRepository users;
   private final LoginSessionRepository sessions;
@@ -64,6 +66,12 @@ public class UserService {
   @Transactional(readOnly = true)
   public UserView get(UUID id) {
     return UserView.of(find(id));
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public Optional<String> findEmail(UUID customerId) {
+    return users.findById(customerId).map(UserAccount::getEmail);
   }
 
   @Transactional(readOnly = true)

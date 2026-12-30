@@ -1,5 +1,6 @@
 package com.atlascommerce.inventory.internal.persistence;
 
+import com.atlascommerce.inventory.StockLevel;
 import com.atlascommerce.inventory.internal.domain.Reservation;
 import com.atlascommerce.inventory.internal.domain.StockChange;
 import com.atlascommerce.inventory.internal.domain.StockDiscrepancy;
@@ -182,6 +183,25 @@ public class StockRepository {
             """)
         .param("sku", sku)
         .query(WarehouseStock.class)
+        .list();
+  }
+
+  /** Continues after the previous stock level by its primary key, which is fast on every page. */
+  public List<StockLevel> findLevelsAfter(StockLevel previous, int limit) {
+    return jdbc.sql(
+            """
+            SELECT item.sku, item.warehouse_id, warehouse.code AS warehouse_code,
+                   warehouse.name AS warehouse_name, item.on_hand, item.reserved
+            FROM inventory.stock_item item
+            JOIN inventory.warehouse warehouse ON warehouse.id = item.warehouse_id
+            WHERE :sku::text IS NULL OR (item.sku, item.warehouse_id) > (:sku, :warehouseId::uuid)
+            ORDER BY item.sku, item.warehouse_id
+            LIMIT :limit
+            """)
+        .param("sku", previous == null ? null : previous.sku())
+        .param("warehouseId", previous == null ? null : previous.warehouseId())
+        .param("limit", limit)
+        .query(StockLevel.class)
         .list();
   }
 

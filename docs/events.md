@@ -46,7 +46,9 @@ the ID is already there and nothing happens.
 Events of different topics arrive in any order, and so does a dead letter that is
 retried later. Consumers must get the same result in every order.
 
-Two modules read events: `reporting` builds the reports, and `orders` follows the shipments.
+Three modules read events: `reporting` builds the reports, `orders` follows the shipments, and
+`notifications` saves the [emails](emails-and-reports.md) to customers. Only `reporting` can be
+rebuilt, because rebuilding the others would repeat emails or old changes.
 
 ## Finding and fixing problems
 

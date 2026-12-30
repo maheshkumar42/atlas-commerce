@@ -1,6 +1,7 @@
 package com.atlascommerce.reporting.internal.web;
 
 import com.atlascommerce.platform.Access;
+import com.atlascommerce.reporting.internal.application.OperationsReports;
 import com.atlascommerce.reporting.internal.application.SalesReports;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
@@ -39,9 +40,11 @@ class ReportController {
   }
 
   private final SalesReports reports;
+  private final OperationsReports operations;
 
-  ReportController(SalesReports reports) {
+  ReportController(SalesReports reports, OperationsReports operations) {
     this.reports = reports;
+    this.operations = operations;
   }
 
   @GetMapping("/sales")
@@ -52,5 +55,18 @@ class ReportController {
   @GetMapping("/best-sellers")
   List<SalesReports.BestSeller> bestSellers(@Valid @ParameterObject @ModelAttribute Period period) {
     return reports.findBestSellers(period.from(), period.to());
+  }
+
+  /** The days are those of the payments. */
+  @GetMapping("/payments")
+  List<OperationsReports.PaymentDay> payments(
+      @Valid @ParameterObject @ModelAttribute Period period) {
+    return operations.findPaymentDays(period.from(), period.to());
+  }
+
+  @GetMapping("/shipping")
+  List<OperationsReports.ShippingDay> shipping(
+      @Valid @ParameterObject @ModelAttribute Period period) {
+    return operations.findShippingDays(period.from(), period.to());
   }
 }

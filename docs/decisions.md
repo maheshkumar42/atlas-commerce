@@ -409,3 +409,26 @@ and link to its replacement.
 - **Alternatives:** Trying again automatically, which annoys the customer's bank and usually
   fails again.
 - **Consequences:** Every refused payment needs a decision by a manager.
+
+## ADR-035: Save every email first, and send it at least once
+
+- **Status:** Accepted
+- **Context:** The mail server can be down or slow. BR-13 says that an email never changes or
+  blocks an order.
+- **Decision:** The consumer only saves the email, with the event ID as its key. A job sends it
+  and tries again for 24 hours. Emails about one order go out one after another. We store no
+  address, but ask `identity` for it when we send.
+- **Alternatives:** Sending in the consumer, where a slow mail server stops all events; saving
+  "sent" before sending, which loses emails after a crash.
+- **Consequences:** A crash right after sending can cause a second copy of an email. An email
+  that waits holds back the later ones about the same order.
+
+## ADR-036: Reports read a copy of the stock
+
+- **Status:** Accepted
+- **Context:** Reports about the stock read every product, but must not slow down orders.
+- **Decision:** A job copies the stock numbers every 5 minutes, in small steps, and writes only
+  the changes.
+- **Alternatives:** An event for every stock change, which doubles the writes of the busiest
+  table for a report; reading the real table, which competes with orders.
+- **Consequences:** The reports are up to 5 minutes old. `GET /api/v1/stock/{sku}` is always exact.

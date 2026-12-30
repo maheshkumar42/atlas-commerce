@@ -3,6 +3,7 @@ package com.atlascommerce.reporting;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.atlascommerce.TestcontainersConfiguration;
+import com.atlascommerce.fulfillment.ShipmentEvent;
 import com.atlascommerce.orders.OrderEvent;
 import com.atlascommerce.payments.PaymentEvent;
 import com.atlascommerce.platform.DomainEvent;
@@ -109,6 +110,63 @@ class SalesReportTests {
             [{"sku":"SKU-2","name":"Name of SKU-2","quantity":5,"sales":7.50},\
             {"sku":"SKU-1","name":"Name of SKU-1","quantity":3,"sales":50.00}]\
             """);
+  }
+
+  @Test
+  void showsHowManyPaymentsFail() {
+    var id = UUID.randomUUID();
+    for (int i = 0; i < 2; i++) {
+      handle(new PaymentEvent.Authorized(id, usd("40.00")));
+    }
+    handle(new PaymentEvent.Declined(id, usd("40.00")));
+    handle(new PaymentEvent.CaptureFailed(id, usd("40.00")));
+    handle(new PaymentEvent.CaptureFailed(id, usd("40.00")), Instant.parse("2026-12-02T00:00:00Z"));
+
+    assertThat(get("/payments?from=2026-12-01&to=2026-12-02"))
+        .isEqualTo(
+            """
+            [{"day":"2026-12-02","authorized":0,"declined":0,"captureRefused":1,\
+            "declinedPercent":0.0},\
+            {"day":"2026-12-01","authorized":2,"declined":1,"captureRefused":1,\
+            "declinedPercent":33.3}]\
+            """);
+    assertThat(get("/payments?from=2026-12-03&to=2026-12-03")).isEqualTo("[]");
+
+    sales.clear();
+    assertThat(get("/payments?from=2026-12-01&to=2026-12-02")).isEqualTo("[]");
+  }
+
+  @Test
+  void showsHowFastParcelsArrive() {
+    ship("2026-12-01T12:00:00Z", "2026-12-03T12:00:00Z");
+    ship("2026-12-01T14:00:00Z", "2026-12-02T14:00:00Z");
+    // One slow parcel does not change the median much.
+    var slow = ship("2026-12-09T10:00:00Z", null);
+    handle(new ShipmentEvent.DeliveryFailed(slow, UUID.randomUUID()));
+    confirm(placed("2026-12-01T10:00:00Z", "SKU-1", 1, "1.00"));
+    placed("2026-12-01T10:00:00Z", "SKU-1", 1, "1.00");
+    confirm(placed("2026-12-02T10:00:00Z", "SKU-1", 1, "1.00"));
+
+    assertThat(get("/shipping?from=2026-12-01&to=2026-12-02"))
+        .isEqualTo(
+            """
+            [{"day":"2026-12-02","orders":1,"shipped":0,"delivered":0,"failed":0,\
+            "hoursToShip":null,"hoursToDeliver":null},\
+            {"day":"2026-12-01","orders":4,"shipped":3,"delivered":2,"failed":1,\
+            "hoursToShip":4.0,"hoursToDeliver":36.0}]\
+            """);
+  }
+
+  /** The order was placed and confirmed at 10:00 on December 1. */
+  private UUID ship(String shipped, String delivered) {
+    var id = placed("2026-12-01T10:00:00Z", "SKU-1", 1, "1.00");
+    // The events of the shipment can arrive before the confirmation.
+    handle(new ShipmentEvent.Shipped(id, UUID.randomUUID()), Instant.parse(shipped));
+    if (delivered != null) {
+      handle(new ShipmentEvent.Delivered(id, UUID.randomUUID()), Instant.parse(delivered));
+    }
+    confirm(id);
+    return id;
   }
 
   @Test

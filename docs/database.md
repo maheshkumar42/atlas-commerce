@@ -162,6 +162,10 @@ erDiagram
         numeric total
         numeric captured
         numeric refunded
+        timestamptz confirmed_at
+        timestamptz shipped_at
+        timestamptz delivered_at
+        timestamptz delivery_failed_at
     }
     SALE_LINE {
         uuid order_id PK
@@ -171,9 +175,24 @@ erDiagram
         integer quantity
         numeric unit_price
     }
+    PAYMENT_DAY {
+        date day PK
+        bigint authorized
+        bigint declined
+        bigint capture_refused
+    }
+    STOCK {
+        varchar sku PK
+        uuid warehouse_id PK "belongs to inventory"
+        varchar warehouse_code
+        varchar warehouse_name
+        bigint on_hand
+        bigint reserved
+    }
 ```
 
-Only events change these tables, so they can be deleted and built again.
+Only events change these tables, so they can be deleted and built again. `STOCK` is
+different: a job copies it from `inventory`.
 
 ## cart
 
@@ -281,6 +300,34 @@ erDiagram
 ```
 
 The database rejects a parcel that left without a tracking number.
+
+## notifications
+
+```mermaid
+erDiagram
+    NOTIFICATION {
+        uuid id PK "the ID of the event"
+        bigint position "the order of the emails"
+        uuid order_id "belongs to orders"
+        varchar type
+        varchar detail "a reason or an amount"
+        varchar state "PENDING, SENT or FAILED"
+        integer attempts
+        timestamptz pending_since
+        timestamptz next_attempt_at "empty unless PENDING"
+        varchar last_problem
+        timestamptz sent_at
+    }
+    ORDER_CUSTOMER {
+        uuid order_id PK
+        uuid customer_id "belongs to identity"
+    }
+    SETTINGS {
+        timestamptz sending_since "older events cause no emails"
+    }
+```
+
+There is no email address here. We look it up when we send.
 
 ## payments
 

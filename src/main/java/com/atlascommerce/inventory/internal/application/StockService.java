@@ -1,5 +1,7 @@
 package com.atlascommerce.inventory.internal.application;
 
+import com.atlascommerce.inventory.StockLevel;
+import com.atlascommerce.inventory.StockLevels;
 import com.atlascommerce.inventory.internal.domain.StockChange;
 import com.atlascommerce.inventory.internal.domain.StockMovement;
 import com.atlascommerce.inventory.internal.domain.Warehouse;
@@ -17,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional(readOnly = true)
-public class StockService {
+public class StockService implements StockLevels {
 
   private final StockRepository stock;
   private final WarehouseRepository warehouses;
@@ -31,6 +33,11 @@ public class StockService {
 
   public StockView get(String sku) {
     return StockView.of(sku, stock.findStock(sku));
+  }
+
+  @Override
+  public List<StockLevel> findNext(StockLevel previous, int limit) {
+    return stock.findLevelsAfter(previous, limit);
   }
 
   public List<StockMovement> latestMovements(String sku, UUID warehouseId) {

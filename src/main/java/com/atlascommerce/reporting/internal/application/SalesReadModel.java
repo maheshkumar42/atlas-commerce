@@ -1,11 +1,13 @@
 package com.atlascommerce.reporting.internal.application;
 
+import com.atlascommerce.fulfillment.ShipmentEvent;
 import com.atlascommerce.orders.OrderEvent;
 import com.atlascommerce.payments.PaymentEvent;
 import com.atlascommerce.platform.EventInbox;
 import com.atlascommerce.platform.ReadModel;
 import com.atlascommerce.platform.ReceivedEvent;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
@@ -38,7 +40,7 @@ class SalesReadModel implements ReadModel {
 
   @KafkaListener(
       groupId = NAME,
-      topics = {OrderEvent.TOPIC, PaymentEvent.TOPIC})
+      topics = {OrderEvent.TOPIC, PaymentEvent.TOPIC, ShipmentEvent.TOPIC})
   void receive(ConsumerRecord<String, String> message) {
     inbox.receive(this, message);
   }
@@ -50,20 +52,33 @@ class SalesReadModel implements ReadModel {
 
   @Override
   public List<String> topics() {
-    return List.of(OrderEvent.TOPIC, PaymentEvent.TOPIC);
+    return List.of(OrderEvent.TOPIC, PaymentEvent.TOPIC, ShipmentEvent.TOPIC);
   }
 
   @Override
   public void handle(ReceivedEvent event) {
     switch (event.type()) {
       case "order.placed.v1" -> placed(read(event, OrderEvent.Placed.class), event.time());
-      case "order.confirmed.v1" -> confirmed(read(event, OrderEvent.Confirmed.class));
+      case "order.confirmed.v1" -> confirmed(read(event, OrderEvent.Confirmed.class), event.time());
       case "order.rejected.v1" ->
           ended(read(event, OrderEvent.Rejected.class).orderId(), "REJECTED");
       case "order.cancelled.v1" ->
           ended(read(event, OrderEvent.Cancelled.class).orderId(), "CANCELLED");
+      case "payment.authorized.v1" -> countPayment(event.time(), "authorized");
+      case "payment.declined.v1" -> countPayment(event.time(), "declined");
+      case "payment.capture-failed.v1" -> countPayment(event.time(), "capture_refused");
       case "payment.captured.v1" -> captured(read(event, PaymentEvent.Captured.class));
       case "payment.refunded.v1" -> refunded(read(event, PaymentEvent.Refunded.class));
+      case "shipment.shipped.v1" ->
+          reached(read(event, ShipmentEvent.Shipped.class).orderId(), "shipped_at", event.time());
+      case "shipment.delivered.v1" ->
+          reached(
+              read(event, ShipmentEvent.Delivered.class).orderId(), "delivered_at", event.time());
+      case "shipment.delivery-failed.v1" ->
+          reached(
+              read(event, ShipmentEvent.DeliveryFailed.class).orderId(),
+              "delivery_failed_at",
+              event.time());
       default -> {} // The reports do not need it.
     }
   }
@@ -72,6 +87,7 @@ class SalesReadModel implements ReadModel {
   public void clear() {
     jdbc.sql("DELETE FROM reporting.sale_line").update();
     jdbc.sql("DELETE FROM reporting.sale").update();
+    jdbc.sql("DELETE FROM reporting.payment_day").update();
   }
 
   private <T> T read(ReceivedEvent event, Class<T> type) {
@@ -110,7 +126,8 @@ class SalesReadModel implements ReadModel {
   }
 
   /** Ignored if we already know how the order ended, because this is the older event. */
-  private void confirmed(OrderEvent.Confirmed order) {
+  private void confirmed(OrderEvent.Confirmed order, Instant time) {
+    reached(order.orderId(), "confirmed_at", time);
     jdbc.sql(
             """
             INSERT INTO reporting.sale AS sale (order_id, state) VALUES (:orderId, 'CONFIRMED')
@@ -118,6 +135,30 @@ class SalesReadModel implements ReadModel {
                 WHERE sale.state IS NULL OR sale.state = 'PLACED'
             """)
         .param("orderId", order.orderId())
+        .update();
+  }
+
+  /** Saves when the order reached a step. The column is one of our own names, never user input. */
+  private void reached(UUID orderId, String column, Instant time) {
+    jdbc.sql(
+            """
+            INSERT INTO reporting.sale (order_id, %1$s) VALUES (:orderId, :time)
+            ON CONFLICT (order_id) DO UPDATE SET %1$s = excluded.%1$s
+            """
+                .formatted(column))
+        .param("orderId", orderId)
+        .param("time", time.atOffset(ZoneOffset.UTC))
+        .update();
+  }
+
+  private void countPayment(Instant time, String column) {
+    jdbc.sql(
+            """
+            INSERT INTO reporting.payment_day AS total (day, %1$s) VALUES (:day, 1)
+            ON CONFLICT (day) DO UPDATE SET %1$s = total.%1$s + 1
+            """
+                .formatted(column))
+        .param("day", LocalDate.ofInstant(time, ZoneOffset.UTC))
         .update();
   }
 
