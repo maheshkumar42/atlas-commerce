@@ -29,6 +29,10 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
 
   Page<Order> findByState(OrderState state, Pageable pageable);
 
+  Page<Order> findByLastProblemNotNull(Pageable pageable);
+
+  long countByLastProblemNotNullAndCreatedAtBefore(Instant time);
+
   /** Finds orders that a crash, an error or an unknown payment left unfinished. */
   @Query(
       """

@@ -115,6 +115,8 @@ class AccessRulesTests {
     "GET,  /managed-orders,               ORDER_MANAGER",
     "GET,  /managed-orders/{id},          ORDER_MANAGER",
     "POST, /managed-orders/{id}/cancel,   ORDER_MANAGER",
+    "GET,  /managed-orders/stuck,         ORDER_MANAGER",
+    "POST, /managed-orders/{id}/retry,    ORDER_MANAGER",
     "GET,  /payments,                     PAYMENT_ADMIN",
     "GET,  /payments/{id},                PAYMENT_ADMIN",
     "POST, /payments/{id}/refunds,        PAYMENT_ADMIN",

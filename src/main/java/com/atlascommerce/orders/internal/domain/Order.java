@@ -14,6 +14,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -72,6 +73,10 @@ public class Order extends BaseEntity {
   @Column(nullable = false)
   private Instant nextAttemptAt;
 
+  /** Why the last attempt failed, or null. */
+  @Column(length = 200)
+  private String lastProblem;
+
   @ElementCollection
   @CollectionTable(
       schema = "orders",
@@ -114,6 +119,20 @@ public class Order extends BaseEntity {
 
   public void planNextAttempt(Instant now) {
     nextAttemptAt = Backoff.nextAttempt(history.getLast().changedAt(), now);
+  }
+
+  /** Remembers why the order could not continue, unless another attempt has finished it. */
+  public void attemptFailed(String problem) {
+    if (state.isUnfinished()) {
+      lastProblem = problem;
+    }
+  }
+
+  /** Gives up on an order that took too long. Its stock and money must then be given back. */
+  public void cancelIfLate(Duration limit, Instant now) {
+    if (state.isBeingPlaced() && history.getFirst().changedAt().plus(limit).isBefore(now)) {
+      startCancelling("We could not finish your order in time.");
+    }
   }
 
   public void stockReserved(UUID reservationId, Instant reservedUntil) {
@@ -172,6 +191,7 @@ public class Order extends BaseEntity {
 
   private void change(OrderState next, String reason) {
     this.state = next;
+    lastProblem = null;
     if (next != OrderState.CREATED && next != OrderState.INVENTORY_RESERVED) {
       paymentToken = null;
     }
@@ -228,6 +248,10 @@ public class Order extends BaseEntity {
 
   public Instant getNextAttemptAt() {
     return nextAttemptAt;
+  }
+
+  public String getLastProblem() {
+    return lastProblem;
   }
 
   /** Why the order was rejected or cancelled, or null. */

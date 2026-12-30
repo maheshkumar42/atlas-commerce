@@ -83,13 +83,14 @@ sequenceDiagram
 
 Each save is a separate transaction. If the application stops at any point, a
 recovery job finds the unfinished order and continues from its saved state.
+[Order process](order-process.md) explains how a failed order is undone.
 
 ## Failure behavior
 
 | Failure                      | Behavior                                                |
 | ---------------------------- | ------------------------------------------------------- |
 | PostgreSQL unavailable       | Requests fail. Nothing is accepted without being saved. |
-| Payment provider unavailable | Orders stay pending and are reconciled later.           |
+| Payment provider unavailable | Orders wait up to 24 hours. Then they are cancelled.    |
 | Kafka unavailable            | Orders continue. Events wait in the outbox.             |
 | An event cannot be handled   | It becomes a dead letter. The next events continue.     |
 | Redis unavailable (later)    | Reads fall back to PostgreSQL.                          |

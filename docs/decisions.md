@@ -261,7 +261,7 @@ and link to its replacement.
 
 ## ADR-023: Wait longer between attempts
 
-- **Status:** Accepted. Changes when the job of ADR-021 runs.
+- **Status:** Accepted. Changes when the job of ADR-021 runs. ADR-031 adds a time limit.
 - **Context:** While the payment provider is down, every new order stays
   unfinished. Asking for all of them every 15 seconds would make things worse.
 - **Decision:** Each order stores the time of its next attempt. It waits half as
@@ -359,3 +359,29 @@ and link to its replacement.
   to stop and shows incomplete reports in the meantime; building a second copy and
   switching, which is better for huge amounts of data but much more code.
 - **Consequences:** Reports are always complete. New events wait until the rebuild ends.
+
+## ADR-031: Give up on orders after a day
+
+- **Status:** Accepted. Changes ADR-023, which waited without a limit.
+- **Context:** If the payment provider never answers, an order stays unfinished forever.
+  The customer does not expect to be charged days later.
+- **Decision:** An order that is not confirmed after 24 hours is cancelled. This is safe,
+  because a cancellation first finds out whether money is held. A cancellation itself
+  never gives up. Instead, managers see it in a list of stuck orders.
+- **Alternatives:** A short limit such as 15 minutes, which would cancel many good orders
+  during an outage; asking a manager to decide about every order.
+- **Consequences:** If Atlas was down for more than a day, it cancels the orders that
+  were waiting.
+
+## ADR-032: Test a crash at every commit
+
+- **Status:** Accepted
+- **Context:** Recovery code runs rarely, so its bugs stay hidden. Tests for a few chosen
+  crashes only cover the cases we thought of.
+- **Decision:** A test counts the commits and provider calls of a purchase, and repeats
+  the purchase with a crash at each one. Then it checks the stock, the money, the cart
+  and the events. Between these points nothing is saved, so no other crash is different.
+- **Alternatives:** Killing real servers at random times, which is slow and hard to
+  repeat. We do that by hand before a release.
+- **Consequences:** A new step is tested without a new test. The tests take up to a
+  minute.

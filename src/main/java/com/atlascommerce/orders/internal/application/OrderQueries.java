@@ -51,6 +51,12 @@ public class OrderQueries {
     return PageView.of(found.map(OrderSummary::of));
   }
 
+  /** Finds orders that could not continue. We try them again, but they may need help. */
+  public PageView<StuckOrder> findStuck(int page, int size) {
+    var oldestFirst = PageRequest.of(page, size, NEWEST_FIRST.reverse());
+    return PageView.of(orders.findByLastProblemNotNull(oldestFirst).map(StuckOrder::of));
+  }
+
   static NotFoundException notFound(UUID id) {
     return new NotFoundException("Order " + id + " does not exist.");
   }

@@ -71,6 +71,7 @@ docker compose --profile app up -d --build
 - [State machines](docs/state-machines.md)
 - [Domain model](docs/domain-model.md)
 - [Architecture](docs/architecture.md)
+- [Order process](docs/order-process.md)
 - [Events](docs/events.md)
 - [Decisions](docs/decisions.md)
 - [Development standards](CONTRIBUTING.md)

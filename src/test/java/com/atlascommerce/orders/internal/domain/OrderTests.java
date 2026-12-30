@@ -114,6 +114,21 @@ class OrderTests {
   }
 
   @Test
+  void remembersAProblemUntilTheOrderContinues() {
+    var order = order();
+    order.attemptFailed("Down");
+    assertThat(order.getLastProblem()).isEqualTo("Down");
+
+    order.stockReserved(UUID.randomUUID(), NOW);
+    assertThat(order.getLastProblem()).isNull();
+
+    order.startCancelling(null);
+    order.finishCancelling();
+    order.attemptFailed("An older attempt that ended later");
+    assertThat(order.getLastProblem()).isNull();
+  }
+
+  @Test
   void recognizesARepeatedRequest() {
     var order = order();
     var sameAddress = new Address(" Ana Diaz ", "1 Main St", "", "Austin", "TX", "78701", "US");

@@ -4,6 +4,7 @@ import com.atlascommerce.orders.internal.application.OrderProcess;
 import com.atlascommerce.orders.internal.application.OrderQueries;
 import com.atlascommerce.orders.internal.application.OrderSummary;
 import com.atlascommerce.orders.internal.application.OrderView;
+import com.atlascommerce.orders.internal.application.StuckOrder;
 import com.atlascommerce.orders.internal.domain.OrderState;
 import com.atlascommerce.platform.Access;
 import com.atlascommerce.platform.PageRequest;
@@ -44,6 +45,18 @@ class ManagedOrderController {
       @RequestParam(required = false) OrderState state,
       @Valid @ParameterObject @ModelAttribute PageRequest page) {
     return orders.findAll(state, page.page(), page.size());
+  }
+
+  /** Orders that could not continue, oldest first. We also try them again without help. */
+  @GetMapping("/stuck")
+  PageView<StuckOrder> findStuck(@Valid @ParameterObject @ModelAttribute PageRequest page) {
+    return orders.findStuck(page.page(), page.size());
+  }
+
+  /** Continues an order now instead of waiting for the next attempt. */
+  @PostMapping("/{id}/retry")
+  OrderView retry(@PathVariable UUID id) {
+    return process.retry(id);
   }
 
   @GetMapping("/{id}")

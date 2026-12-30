@@ -21,6 +21,16 @@ public enum OrderState {
     return allowedNext().contains(next);
   }
 
+  /** Whether we still have to finish the purchase, without help from the customer. */
+  boolean isBeingPlaced() {
+    return this == CREATED || this == INVENTORY_RESERVED || this == PAYMENT_AUTHORIZED;
+  }
+
+  /** Whether a job continues the order until it reaches another state. */
+  boolean isUnfinished() {
+    return isBeingPlaced() || this == CANCELLING;
+  }
+
   /** From READY_TO_SHIP on, the payment is being taken, so it is too late to simply cancel. */
   boolean canBeCancelled() {
     return this != READY_TO_SHIP && canBecome(CANCELLING);

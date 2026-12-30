@@ -18,9 +18,9 @@ stateDiagram-v2
     SHIPPED --> DELIVERED: delivery confirmed
     SHIPPED --> DELIVERY_FAILED: delivery abandoned
 
-    CREATED --> CANCELLING: cancel
-    INVENTORY_RESERVED --> CANCELLING: declined or cancel
-    PAYMENT_AUTHORIZED --> CANCELLING: no stock or cancel
+    CREATED --> CANCELLING: too late or cancel
+    INVENTORY_RESERVED --> CANCELLING: declined, too late or cancel
+    PAYMENT_AUTHORIZED --> CANCELLING: no stock, too late or cancel
     CONFIRMED --> CANCELLING: cancel
     FULFILLMENT_PENDING --> CANCELLING: cancel
     READY_TO_SHIP --> CANCELLING: capture declined, manager cancels

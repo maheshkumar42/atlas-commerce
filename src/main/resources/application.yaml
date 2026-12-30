@@ -82,6 +82,10 @@ atlas:
     tax-percent: 8
     shipping-fee: 5.99
     free-shipping-from: 50
+  orders:
+    # An order that is not confirmed after this time is cancelled, for example because the
+    # payment provider did not answer.
+    finish-within: 24h
   payment-provider:
     url: ${PAYMENT_PROVIDER_URL:http://localhost:8090}
     # After this time, the result of a request is unknown, and we ask again later.

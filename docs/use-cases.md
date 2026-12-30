@@ -34,6 +34,7 @@ BR numbers refer to `prd.md`.
 | Not enough stock                        | Order becomes `REJECTED`. Payment is never attempted.          |
 | Payment declined                        | Stock is released. Order becomes `CANCELLED`. The cart stays.  |
 | Payment outcome unknown                 | The order is returned as pending. A job asks the provider again. |
+| Not confirmed within 24 hours           | Stock and payment are released. Order becomes `CANCELLED`.     |
 | Reservation expired before confirmation | Reserve once more. If that fails, void the payment and cancel. |
 | Application crashes                     | Processing resumes from the last saved state.                  |
 

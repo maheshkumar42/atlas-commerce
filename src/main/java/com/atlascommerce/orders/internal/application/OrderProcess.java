@@ -20,6 +20,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -31,6 +32,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * crash, {@link #resume} continues from the saved state.
  */
 @Service
+@EnableConfigurationProperties(OrderSettings.class)
 public class OrderProcess {
 
   private static final Logger log = LoggerFactory.getLogger(OrderProcess.class);
@@ -43,6 +45,7 @@ public class OrderProcess {
   private final OrderEvents events;
   private final AuditLog audit;
   private final TransactionTemplate transaction;
+  private final OrderSettings settings;
 
   OrderProcess(
       OrderRepository orders,
@@ -52,7 +55,8 @@ public class OrderProcess {
       Payments payments,
       OrderEvents events,
       AuditLog audit,
-      TransactionTemplate transaction) {
+      TransactionTemplate transaction,
+      OrderSettings settings) {
     this.orders = orders;
     this.queries = queries;
     this.carts = carts;
@@ -61,6 +65,7 @@ public class OrderProcess {
     this.events = events;
     this.audit = audit;
     this.transaction = transaction;
+    this.settings = settings;
   }
 
   /** Orders the customer's cart. Repeating the request returns the same order. */
@@ -89,9 +94,34 @@ public class OrderProcess {
     return queries.get(id);
   }
 
+  /** Continues an order now, for example because an outage is over. */
+  public OrderView retry(UUID id) {
+    transaction.executeWithoutResult(
+        status -> audit.record("order.retried", id, "State " + lock(id).getState()));
+    tryToResume(id);
+    return queries.get(id);
+  }
+
   /** Continues an unfinished order from its saved state, as far as possible. */
   void resume(UUID id) {
-    OrderState state = change(id, order -> order.planNextAttempt(Instant.now()));
+    try {
+      continueFrom(planAttempt(id), id);
+    } catch (RuntimeException e) {
+      saveProblem(id, e);
+      throw e;
+    }
+  }
+
+  private OrderState planAttempt(UUID id) {
+    return change(
+        id,
+        order -> {
+          order.planNextAttempt(Instant.now());
+          order.cancelIfLate(settings.finishWithin(), Instant.now());
+        });
+  }
+
+  private void continueFrom(OrderState state, UUID id) {
     OrderState previous;
     do {
       previous = state;
@@ -104,6 +134,16 @@ public class OrderProcess {
             default -> previous;
           };
     } while (state != previous);
+  }
+
+  /** Saves only the type of the error, because its text can contain personal data. */
+  private void saveProblem(UUID id, RuntimeException problem) {
+    try {
+      change(id, order -> order.attemptFailed(problem.getClass().getSimpleName()));
+    } catch (RuntimeException e) {
+      // For example, the database is down. The first error is more important.
+      problem.addSuppressed(e);
+    }
   }
 
   /** The order is saved, so an error now is not the customer's problem: a job tries again. */
@@ -215,7 +255,7 @@ public class OrderProcess {
             case AUTHORIZED -> current.paymentAuthorized();
             case DECLINED -> current.startCancelling("The payment was declined.");
             case CANCELLED -> current.startCancelling("The payment was cancelled.");
-            case UNKNOWN -> log.warn("The payment of order {} has no result yet", id);
+            case UNKNOWN -> waitForProvider(current);
           }
         });
   }
@@ -252,11 +292,15 @@ public class OrderProcess {
     if (order.getReservationId() != null) {
       stock.release(order.getReservationId());
       if (!payments.cancel(id, order.getTotal())) {
-        log.warn("The payment of order {} is not cancelled yet", id);
-        return OrderState.CANCELLING;
+        return changeIf(OrderState.CANCELLING, id, OrderProcess::waitForProvider);
       }
     }
     return changeIf(OrderState.CANCELLING, id, Order::finishCancelling);
+  }
+
+  private static void waitForProvider(Order order) {
+    log.warn("The payment provider did not answer for order {}", order.getId());
+    order.attemptFailed("The payment provider did not answer.");
   }
 
   private static boolean isCancelled(OrderState state) {

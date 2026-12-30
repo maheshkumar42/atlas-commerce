@@ -1,6 +1,7 @@
 package com.atlascommerce.orders.internal.application;
 
 import com.atlascommerce.orders.internal.persistence.OrderRepository;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -16,6 +17,9 @@ class OrderJobs {
 
   private static final Logger log = LoggerFactory.getLogger(OrderJobs.class);
   private static final int BATCH_SIZE = 100;
+
+  /** After this time, a short outage is no longer the likely reason. */
+  private static final Duration LONG = Duration.ofHours(1);
 
   private final OrderRepository orders;
   private final OrderProcess process;
@@ -33,6 +37,14 @@ class OrderJobs {
       } catch (RuntimeException e) {
         log.error("Could not finish order {}", id, e);
       }
+    }
+  }
+
+  @Scheduled(initialDelay = 1, fixedDelay = 5, timeUnit = TimeUnit.MINUTES)
+  void reportStuckOrders() {
+    long count = orders.countByLastProblemNotNullAndCreatedAtBefore(Instant.now().minus(LONG));
+    if (count > 0) {
+      log.error("{} orders are stuck. See /api/v1/managed-orders/stuck.", count);
     }
   }
 }

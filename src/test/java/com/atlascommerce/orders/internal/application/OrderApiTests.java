@@ -28,6 +28,7 @@ import java.util.concurrent.Executors;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.AdditionalAnswers;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -60,6 +61,7 @@ class OrderApiTests {
   @Autowired private OrderEvents events;
   @Autowired private AuditLog audit;
   @Autowired private TransactionTemplate transaction;
+  @Autowired private OrderSettings settings;
 
   private final UUID customer = UUID.randomUUID();
   private final UUID key = UUID.randomUUID();
@@ -319,6 +321,58 @@ class OrderApiTests {
     assertThat(cartSize()).isZero();
   }
 
+  @ParameterizedTest
+  @CsvSource({
+    "tok_lost_response, INVENTORY_RESERVED",
+    "tok_unavailable,   INVENTORY_RESERVED",
+    "tok_approved,      PAYMENT_AUTHORIZED",
+  })
+  void givesUpAfterADayAndReturnsEverything(String token, String state) {
+    fillCart(5, 2);
+    String id = read(place(key, "49.19", token), "$.id");
+    update(id, "state = '" + state + "'");
+    placedHoursAgo(id, 23);
+    assertThat(state(id)).isEqualTo(state);
+    placedHoursAgo(id, 25);
+
+    continueNow(id);
+
+    var order = send(HttpMethod.GET, "/orders/" + id, "");
+    assertThat(this.<String>read(order, "$.state")).isEqualTo("CANCELLED");
+    assertThat(this.<List<String>>read(order, "$.history[*].reason"))
+        .contains("We could not finish your order in time.");
+    assertThat(PaymentSimulatorProcess.recordsOf(id)).doesNotContain("HELD");
+    assertThat(reservedUnits()).isZero();
+    assertThat(events(id)).endsWith("order.cancelled.v1");
+  }
+
+  @Test
+  void aFinishedOrderIsNeverLate() {
+    fillCart(5, 2);
+    String id = read(place(key, "49.19"), "$.id");
+    placedHoursAgo(id, 1000);
+
+    manage(HttpMethod.POST, "/managed-orders/" + id + "/retry", "");
+
+    assertThat(state(id)).isEqualTo("CONFIRMED");
+  }
+
+  @Test
+  void managersSeeStuckOrdersAndRetryThem() {
+    fillCart(5, 2);
+    String id = read(place(key, "49.19", "tok_lost_response"), "$.id");
+    assertThat(stuck(id)).containsExactly("The payment provider did not answer.");
+    assertThat(send(HttpMethod.GET, "/orders/" + id, "")).bodyText().doesNotContain("problem");
+
+    var retried = manage(HttpMethod.POST, "/managed-orders/" + id + "/retry", "");
+
+    assertThat(this.<String>read(retried, "$.state")).isEqualTo("CONFIRMED");
+    assertThat(stuck(id)).isEmpty();
+    assertThat(audit.find(null, id, Long.MAX_VALUE))
+        .singleElement()
+        .satisfies(entry -> assertThat(entry.details()).isEqualTo("State INVENTORY_RESERVED"));
+  }
+
   @Test
   void aLatePaymentReservesTheStockAgain() {
     fillCart(5, 2);
@@ -443,6 +497,7 @@ class OrderApiTests {
     var cancelled = cancel(id);
     assertThat(cancelled).hasStatusOk();
     assertThat(this.<String>read(cancelled, "$.state")).isEqualTo("CANCELLING");
+    assertThat(stuck(id)).containsExactly("NotFoundException");
 
     update(id, "reservation_id = '" + reservation + "'::uuid");
     continueNow(id);
@@ -529,7 +584,8 @@ class OrderApiTests {
 
   /** Creates a process with some parts replaced, to control what happens in between. */
   private OrderProcess process(StockReservations stock, Payments payments) {
-    return new OrderProcess(orders, queries, carts, stock, payments, events, audit, transaction);
+    return new OrderProcess(
+        orders, queries, carts, stock, payments, events, audit, transaction, settings);
   }
 
   private PlaceOrder placeOrder() {
@@ -555,6 +611,23 @@ class OrderApiTests {
         .param(type)
         .query(String.class)
         .single();
+  }
+
+  /** Returns the problem of the order, if it is in the list of stuck orders. */
+  private List<String> stuck(String id) {
+    var all = manage(HttpMethod.GET, "/managed-orders/stuck?size=100", "");
+    return read(all, "$.items[?(@.id == '%s')].problem".formatted(id));
+  }
+
+  private void placedHoursAgo(String id, int hours) {
+    jdbc.sql(
+            """
+            UPDATE orders.order_state_change SET changed_at = now() - :hours * interval '1 hour'
+            WHERE order_id = :id::uuid AND position = 0
+            """)
+        .param("hours", hours)
+        .param("id", id)
+        .update();
   }
 
   /** Runs the job as if the waiting time of the order was over. */
