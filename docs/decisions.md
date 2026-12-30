@@ -296,3 +296,29 @@ and link to its replacement.
   an error or ship an order that is not paid.
 - **Consequences:** Payments without a result are normally finished by repeating
   the request. Reconciliation reports them only after an hour.
+
+## ADR-026: Write our own transactional outbox
+
+- **Status:** Accepted
+- **Context:** An event must never be lost, and never be sent for a change that was
+  not saved. Spring Modulith has an event publication registry that can do this.
+- **Decision:** We save events in our own table and send them with our own job. One
+  server at a time sends, in the order the events were saved.
+- **Alternatives:** The registry of Spring Modulith, which is less code. But it
+  tracks each listener on its own and does not promise the order when it sends
+  events again after an outage. Debezium reads the database log and needs no job,
+  but adds a system to operate.
+- **Consequences:** We maintain about 200 lines. Events arrive up to a second later.
+  They can arrive twice, so consumers must check the event ID.
+
+## ADR-027: One topic for each module, with versioned types
+
+- **Status:** Accepted
+- **Context:** Consumers need the events of one order in the right order, and must
+  survive changes to our events.
+- **Decision:** Each module has one topic with the order ID as key. The type has a
+  version. The headers follow CloudEvents. Contract tests protect the JSON.
+- **Alternatives:** One topic for each type, which loses the order between "placed"
+  and "cancelled"; Avro with a schema registry, which is stricter but another system
+  to run, and not needed while one team owns all consumers.
+- **Consequences:** Consumers read types they do not need, and skip them.

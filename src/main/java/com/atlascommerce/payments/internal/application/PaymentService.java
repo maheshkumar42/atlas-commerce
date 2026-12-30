@@ -30,12 +30,17 @@ class PaymentService implements Payments {
 
   private final PaymentRepository payments;
   private final PaymentProvider provider;
+  private final PaymentEvents events;
   private final TransactionTemplate transaction;
 
   PaymentService(
-      PaymentRepository payments, PaymentProvider provider, TransactionTemplate transaction) {
+      PaymentRepository payments,
+      PaymentProvider provider,
+      PaymentEvents events,
+      TransactionTemplate transaction) {
     this.payments = payments;
     this.provider = provider;
+    this.events = events;
     this.transaction = transaction;
   }
 
@@ -134,7 +139,9 @@ class PaymentService implements Payments {
     return transaction.execute(status -> {
       Payment payment =
           payments.findAndLock(orderId).orElseThrow(() -> PaymentQueries.notFound(orderId));
+      PaymentState before = payment.getState();
       change.accept(payment);
+      events.publishChange(before, payment);
       return withOperations(payment);
     });
   }

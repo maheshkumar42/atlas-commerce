@@ -6,12 +6,13 @@ The backend of a multi-warehouse online retailer, designed so that stock is
 never oversold and customers are never charged twice, even when systems fail.
 
 **Status:** in development. The catalog, inventory, security, cart and orders are ready.
-So are payments, refunds and the daily comparison with the payment provider.
+So are payments, refunds and the daily comparison with the payment provider. Orders and
+payments publish events to Kafka. Consumers are next.
 
 ## Technology
 
-Java 25, Spring Boot 4, Spring Modulith, PostgreSQL, Redis, Flyway, Testcontainers
-and Docker.
+Java 25, Spring Boot 4, Spring Modulith, PostgreSQL, Redis, Kafka, Flyway,
+Testcontainers and Docker.
 
 ## Run locally
 
@@ -45,6 +46,12 @@ The [simulator](payment-simulator/PaymentSimulator.java) lists the other tokens.
 
 See the money it holds at http://localhost:8090/v1/authorizations.
 
+Watch the events of orders arrive:
+
+```bash
+docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:19092 --topic atlas.orders --from-beginning --formatter-property print.headers=true
+```
+
 To run the application in a container instead:
 
 ```bash
@@ -64,6 +71,7 @@ docker compose --profile app up -d --build
 - [State machines](docs/state-machines.md)
 - [Domain model](docs/domain-model.md)
 - [Architecture](docs/architecture.md)
+- [Events](docs/events.md)
 - [Decisions](docs/decisions.md)
 - [Development standards](CONTRIBUTING.md)
 - [Performance](docs/performance.md)

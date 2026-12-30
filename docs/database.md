@@ -144,6 +144,9 @@ have none.
 
 `audit_entry` records who did what. Like the stock ledger, it is append-only.
 
+`outbox_event` keeps events until Kafka has them, and a week longer. `job_lease` says
+which server may do a job, and until when.
+
 ## cart
 
 ```mermaid

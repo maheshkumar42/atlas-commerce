@@ -40,6 +40,7 @@ public class OrderProcess {
   private final ShoppingCarts carts;
   private final StockReservations stock;
   private final Payments payments;
+  private final OrderEvents events;
   private final AuditLog audit;
   private final TransactionTemplate transaction;
 
@@ -49,6 +50,7 @@ public class OrderProcess {
       ShoppingCarts carts,
       StockReservations stock,
       Payments payments,
+      OrderEvents events,
       AuditLog audit,
       TransactionTemplate transaction) {
     this.orders = orders;
@@ -56,6 +58,7 @@ public class OrderProcess {
     this.carts = carts;
     this.stock = stock;
     this.payments = payments;
+    this.events = events;
     this.audit = audit;
     this.transaction = transaction;
   }
@@ -127,7 +130,11 @@ public class OrderProcess {
     try {
       CartView cart = carts.get(request.customerId());
       requireOrderable(cart, request.expectedTotal());
-      return orders.saveAndFlush(newOrder(request, cart));
+      return transaction.execute(status -> {
+        Order order = orders.saveAndFlush(newOrder(request, cart));
+        events.publishPlaced(order);
+        return order;
+      });
     } catch (ConflictException | DataIntegrityViolationException e) {
       // The same request may have succeeded a moment ago, and emptied the cart.
       return findPlaced(request).orElseThrow(() -> explain(e));
@@ -268,7 +275,9 @@ public class OrderProcess {
   private OrderState change(UUID id, Consumer<Order> change) {
     return transaction.execute(status -> {
       Order order = lock(id);
+      OrderState before = order.getState();
       change.accept(order);
+      events.publishChange(before, order);
       return order.getState();
     });
   }

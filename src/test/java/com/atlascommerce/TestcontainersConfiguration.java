@@ -5,6 +5,7 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @TestConfiguration(proxyBeanMethods = false)
@@ -20,6 +21,13 @@ public class TestcontainersConfiguration {
   @ServiceConnection(name = "redis")
   GenericContainer<?> redisContainer() {
     return new GenericContainer<>("redis:8").withExposedPorts(6379);
+  }
+
+  @Bean
+  @ServiceConnection
+  KafkaContainer kafkaContainer() {
+    return new KafkaContainer("apache/kafka-native:4.4.0")
+        .withEnv("KAFKA_AUTO_CREATE_TOPICS_ENABLE", "false");
   }
 
   @Bean

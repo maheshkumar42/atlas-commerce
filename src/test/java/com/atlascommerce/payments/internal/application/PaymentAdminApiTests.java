@@ -75,6 +75,12 @@ class PaymentAdminApiTests {
     assertThat(audit.find(null, orderId.toString(), Long.MAX_VALUE))
         .extracting(entry -> entry.details())
         .containsExactly("39.19 USD: Damaged", "10.00 USD: Damaged");
+    assertThat(events())
+        .containsExactly(
+            "payment.authorized.v1",
+            "payment.captured.v1",
+            "payment.refunded.v1",
+            "payment.refunded.v1");
   }
 
   @Test
@@ -139,6 +145,7 @@ class PaymentAdminApiTests {
 
     assertThat(this.<String>read(refused, "$.state")).isEqualTo("FAILED");
     assertThat(this.<String>read(refused, "$.failure")).isEqualTo("card_closed");
+    assertThat(events()).containsExactly("payment.authorized.v1", "payment.captured.v1");
     assertThat(this.<String>read(payment(), "$.state")).isEqualTo("CAPTURED");
     assertThat(this.<Double>read(payment(), "$.refundable.amount")).isEqualTo(49.19);
   }
@@ -300,6 +307,14 @@ class PaymentAdminApiTests {
       }
       return results;
     }
+  }
+
+  /** Returns the types of all events of the order, oldest first. */
+  private List<String> events() {
+    return jdbc.sql("SELECT type FROM platform.outbox_event WHERE key = ? ORDER BY position")
+        .param(orderId.toString())
+        .query(String.class)
+        .list();
   }
 
   private void update(String changes) {

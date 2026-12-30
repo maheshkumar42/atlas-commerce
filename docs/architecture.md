@@ -3,7 +3,7 @@
 ## Overview
 
 Atlas starts as a modular monolith: one application with strict internal
-boundaries. It later adds Kafka, then extracts modules into services.
+boundaries, which publishes events to Kafka. Later, modules become services.
 
 ```mermaid
 flowchart LR
@@ -12,6 +12,7 @@ flowchart LR
         api[REST controllers] --> modules[Business modules]
     end
     modules --> db[(PostgreSQL<br/>one schema per module)]
+    app -- events from the outbox --> kafka[[Kafka]]
     modules --> provider[Payment provider simulator<br/>separate process]
 ```
 
@@ -37,7 +38,7 @@ com.atlascommerce
 | Situation                                     | Method                                   |
 | --------------------------------------------- | ---------------------------------------- |
 | The caller needs an answer now                | Call the module's public interface       |
-| Something happened that others may care about | Publish an event                         |
+| Something happened that others may care about | Publish an event, see [events](events.md) |
 | Calling the payment provider                  | HTTP with a timeout and an operation key |
 
 ## Transactions
@@ -88,6 +89,6 @@ recovery job finds the unfinished order and continues from its saved state.
 | ---------------------------- | ------------------------------------------------------- |
 | PostgreSQL unavailable       | Requests fail. Nothing is accepted without being saved. |
 | Payment provider unavailable | Orders stay pending and are reconciled later.           |
-| Kafka unavailable (later)    | Orders continue. Events wait in the outbox.             |
+| Kafka unavailable            | Orders continue. Events wait in the outbox.             |
 | Redis unavailable (later)    | Reads fall back to PostgreSQL.                          |
 | Application restarts         | Recovery jobs resume unfinished work.                   |

@@ -31,6 +31,7 @@ public class RefundService {
   private final PaymentRepository payments;
   private final RefundRepository refunds;
   private final PaymentProvider provider;
+  private final PaymentEvents events;
   private final AuditLog audit;
   private final TransactionTemplate transaction;
 
@@ -38,11 +39,13 @@ public class RefundService {
       PaymentRepository payments,
       RefundRepository refunds,
       PaymentProvider provider,
+      PaymentEvents events,
       AuditLog audit,
       TransactionTemplate transaction) {
     this.payments = payments;
     this.refunds = refunds;
     this.provider = provider;
+    this.events = events;
     this.audit = audit;
     this.transaction = transaction;
   }
@@ -78,6 +81,7 @@ public class RefundService {
                     (payment, refund) -> {
                       refund.succeed();
                       payment.refundSucceeded(Money.usd(refunds.sumSucceeded(payment.getId())));
+                      events.publishRefunded(payment, refund);
                     });
             case Declined(String why) ->
                 finish(

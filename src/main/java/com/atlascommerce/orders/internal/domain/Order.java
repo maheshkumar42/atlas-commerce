@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -227,6 +228,15 @@ public class Order extends BaseEntity {
 
   public Instant getNextAttemptAt() {
     return nextAttemptAt;
+  }
+
+  /** Why the order was rejected or cancelled, or null. */
+  public String getLastReason() {
+    return history.reversed().stream()
+        .map(StateChange::reason)
+        .filter(Objects::nonNull)
+        .findFirst()
+        .orElse(null);
   }
 
   public List<StateChange> getHistory() {

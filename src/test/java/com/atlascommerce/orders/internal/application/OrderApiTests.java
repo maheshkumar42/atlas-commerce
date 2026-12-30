@@ -57,6 +57,7 @@ class OrderApiTests {
   @Autowired private ShoppingCarts carts;
   @Autowired private StockReservations stock;
   @Autowired private Payments payments;
+  @Autowired private OrderEvents events;
   @Autowired private AuditLog audit;
   @Autowired private TransactionTemplate transaction;
 
@@ -85,6 +86,38 @@ class OrderApiTests {
         .containsOnlyOnce("\"amount\": 49.19, \"state\": \"HELD\"");
     assertThat(reservedUnits()).isEqualTo(2);
     assertThat(cartSize()).isZero();
+  }
+
+  @Test
+  void publishesWhatHappenedToAnOrder() {
+    fillCart(5, 2);
+    String id = read(place(key, "49.19"), "$.id");
+    cancel(id);
+    cancel(id);
+
+    assertThat(events(id))
+        .containsExactly(
+            "order.placed.v1",
+            "payment.authorized.v1",
+            "order.confirmed.v1",
+            "payment.voided.v1",
+            "order.cancelled.v1");
+    assertThat(payload(id, "order.placed.v1"))
+        .contains(sku, "\"quantity\":2", "49.19", customer.toString())
+        .doesNotContain("Ana", "Main St", "tok_");
+    assertThat(payload(id, "order.cancelled.v1")).contains("Cancelled by the customer.");
+  }
+
+  @Test
+  void publishesOrdersThatFail() {
+    fillCart(1, 2);
+    String rejected = read(place(key, "49.19"), "$.id");
+    assertThat(events(rejected)).containsExactly("order.placed.v1", "order.rejected.v1");
+
+    jdbc.sql("UPDATE inventory.stock_item SET on_hand = 5 WHERE sku = ?").param(sku).update();
+    String declined = read(place(UUID.randomUUID(), "49.19", "tok_declined"), "$.id");
+    assertThat(events(declined))
+        .containsExactly("order.placed.v1", "payment.declined.v1", "order.cancelled.v1");
   }
 
   @Test
@@ -496,7 +529,7 @@ class OrderApiTests {
 
   /** Creates a process with some parts replaced, to control what happens in between. */
   private OrderProcess process(StockReservations stock, Payments payments) {
-    return new OrderProcess(orders, queries, carts, stock, payments, audit, transaction);
+    return new OrderProcess(orders, queries, carts, stock, payments, events, audit, transaction);
   }
 
   private PlaceOrder placeOrder() {
@@ -506,6 +539,22 @@ class OrderApiTests {
         new Address("Ana Diaz", "1 Main St", null, "Austin", "TX", "78701", "US"),
         "tok_approved",
         Money.usd(new BigDecimal("49.19")));
+  }
+
+  /** Returns the types of all events with this key, oldest first. */
+  private List<String> events(String orderId) {
+    return jdbc.sql("SELECT type FROM platform.outbox_event WHERE key = ? ORDER BY position")
+        .param(orderId)
+        .query(String.class)
+        .list();
+  }
+
+  private String payload(String orderId, String type) {
+    return jdbc.sql("SELECT payload FROM platform.outbox_event WHERE key = ? AND type = ?")
+        .param(orderId)
+        .param(type)
+        .query(String.class)
+        .single();
   }
 
   /** Runs the job as if the waiting time of the order was over. */

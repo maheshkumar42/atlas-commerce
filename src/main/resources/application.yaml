@@ -18,6 +18,20 @@ spring:
       timeout: 250ms
   cache:
     type: redis
+  kafka:
+    bootstrap-servers: ${KAFKA_SERVERS:localhost:9092}
+    admin:
+      # The event relay creates the topics, so that Atlas can start while Kafka is down.
+      auto-create: false
+      operation-timeout: 5s
+    producer:
+      # An event counts as sent only when every up-to-date copy of the partition has it.
+      acks: all
+      properties:
+        # Together shorter than the lease of the event relay.
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
   mail:
     host: ${MAIL_HOST:localhost}
     port: ${MAIL_PORT:1025}

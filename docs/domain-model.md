@@ -70,7 +70,8 @@ Value objects have no identity, never change and validate themselves.
 
 ## Domain events
 
-An event is a fact that has already happened.
+An event is a fact that has already happened. `orders` and `payments` publish theirs,
+as described in [events](events.md). The others follow when something needs them.
 
 | Module      | Events                                                                                                    |
 | ----------- | --------------------------------------------------------------------------------------------------------- |
