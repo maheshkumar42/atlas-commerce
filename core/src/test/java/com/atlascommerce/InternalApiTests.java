@@ -94,7 +94,7 @@ class InternalApiTests {
             .get("accessToken")
             .asString();
 
-    for (String path : List.of("managed-orders", "shipments", "payments", "audit-entries")) {
+    for (String path : List.of("managed-orders", "shipments", "reports/sales", "audit-entries")) {
       assertThat(mvc.get().uri("/api/v1/" + path).header("Authorization", "Bearer " + token))
           .hasStatus(HttpStatus.FORBIDDEN);
     }

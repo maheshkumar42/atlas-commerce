@@ -62,8 +62,9 @@ System admins use these endpoints:
 | `DELETE /api/v1/events/dead-letters/{id}` | Gives up on it |
 | `POST /api/v1/events/read-models/reporting/rebuild` | Deletes the report data and builds it again from all events |
 
-Each service has its own outbox and dead letters, and so its own copy of these endpoints. For the
-notification service, they start with `/api/v1/services/notifications/events`. The
+Each service has its own outbox and dead letters, and so its own copy of these endpoints. Those of
+the other services start with `/api/v1/services/notifications/events` and
+`/api/v1/services/payments/events`. The
 folder `contracts/events` has an example of every event.
 
 A job checks every 5 minutes and logs an error if events are stuck.

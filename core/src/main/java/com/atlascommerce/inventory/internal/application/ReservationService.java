@@ -130,9 +130,9 @@ class ReservationService implements StockReservations {
 
   /** Finds the order's reservation. An overdue one is ended first, so the order can try again. */
   private Optional<Reservation> findUsable(UUID orderId) {
-    Optional<UUID> id =
-        reservations.findByOrderIdAndStateIn(orderId, HOLDING).map(Reservation::getId);
-    return id.map(this::lock)
+    return reservations
+        .findId(orderId, HOLDING)
+        .map(this::lock)
         .filter(reservation -> {
           if (reservation.isOverdue(Instant.now())) {
             expire(reservation);

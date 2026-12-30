@@ -2,7 +2,8 @@ package com.atlascommerce.orders;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.atlascommerce.PaymentSimulatorProcess;
+import com.atlascommerce.Crashes;
+import com.atlascommerce.FakePaymentService;
 import com.atlascommerce.TestcontainersConfiguration;
 import com.atlascommerce.cart.internal.application.CartService;
 import com.atlascommerce.orders.internal.application.OrderProcess;
@@ -29,7 +30,7 @@ import org.springframework.util.StringUtils;
  * stock and the money once. Or there is no order, and we hold nothing.
  */
 @SpringBootTest
-@Import({TestcontainersConfiguration.class, Crashes.Configuration.class, TestShop.class})
+@Import({TestcontainersConfiguration.class, CrashConfiguration.class, TestShop.class})
 class OrderCrashTests {
 
   private static final int RANDOM_RUNS = 70;
@@ -149,7 +150,7 @@ class OrderCrashTests {
     boolean bought = purchase.story().end == OrderState.CONFIRMED;
     String id = findOrder(purchase).orElseThrow();
 
-    var money = PaymentSimulatorProcess.recordsOf(id);
+    var money = FakePaymentService.moneyOf(id);
     assertThat(StringUtils.countOccurrencesOf(money, "HELD"))
         .as(situation + ": money held")
         .isEqualTo(bought ? 1 : 0);

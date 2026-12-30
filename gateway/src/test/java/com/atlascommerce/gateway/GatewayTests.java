@@ -32,6 +32,7 @@ class GatewayTests {
 
   private static final FakeService CORE = new FakeService("core");
   private static final FakeService NOTIFICATIONS = new FakeService("notifications");
+  private static final FakeService PAYMENTS = new FakeService("payments");
 
   private final HttpClient http = HttpClient.newHttpClient();
 
@@ -41,6 +42,7 @@ class GatewayTests {
   static void services(DynamicPropertyRegistry properties) {
     properties.add("atlas.gateway.core-url", CORE::url);
     properties.add("atlas.gateway.notification-service-url", NOTIFICATIONS::url);
+    properties.add("atlas.gateway.payment-service-url", PAYMENTS::url);
   }
 
   @ParameterizedTest
@@ -51,10 +53,20 @@ class GatewayTests {
     "/api/v1/notifications?state=FAILED,            notifications",
     "/api/v1/services/notifications/events/status,  notifications",
     "/api/v1/notificationsettings,                  core",
+    "/api/v1/payments?state=CAPTURED,               payments",
+    "/api/v1/payments/1/refunds,                    payments",
+    "/api/v1/payment-reconciliations,               payments",
+    "/api/v1/services/payments/events/status,       payments",
+    "/api/v1/reports/payments,                      core",
   })
   void findsTheRightService(String path, String service) throws Exception {
     assertThat(get(path).body()).isEqualTo(service);
-    var received = service.equals("core") ? CORE : NOTIFICATIONS;
+    var received =
+        switch (service) {
+          case "core" -> CORE;
+          case "payments" -> PAYMENTS;
+          default -> NOTIFICATIONS;
+        };
     assertThat(received.lastRequest().path()).isEqualTo(path);
   }
 
@@ -95,6 +107,7 @@ class GatewayTests {
       strings = {
         "/internal/v1/customers/1/email",
         "/internal/v1/service-tokens",
+        "/internal/v1/payments/1/capture",
         "/.well-known/jwks.json",
         "/actuator/env",
         "/v3/api-docs/core",

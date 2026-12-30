@@ -2,10 +2,10 @@ package com.atlascommerce.reporting;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.atlascommerce.Contracts;
 import com.atlascommerce.TestcontainersConfiguration;
 import com.atlascommerce.fulfillment.ShipmentEvent;
 import com.atlascommerce.orders.OrderEvent;
-import com.atlascommerce.payments.PaymentEvent;
 import com.atlascommerce.platform.DomainEvent;
 import com.atlascommerce.platform.Money;
 import com.atlascommerce.platform.ReadModel;
@@ -36,6 +36,28 @@ class SalesReportTests {
   private static final String DAY = "2026-12-01";
   private static final UUID CUSTOMER = UUID.randomUUID();
 
+  /** The payment service sends it. The content comes from the folder "contracts". */
+  private record Payment(String type, UUID orderId, Money amount) implements DomainEvent {
+
+    @Override
+    public String topic() {
+      return Contracts.event(type).get("topic").asString();
+    }
+
+    @Override
+    public UUID key() {
+      return orderId;
+    }
+
+    String content() {
+      var example = Contracts.event(type).get("content");
+      return example
+          .toString()
+          .replace(example.get("orderId").asString(), orderId.toString())
+          .replace(example.at("/amount/amount").asString(), amount.amount().toString());
+    }
+  }
+
   @Autowired private MockMvcTester mvc;
   @Autowired private ReadModel sales;
   @Autowired private JsonMapper json;
@@ -49,9 +71,9 @@ class SalesReportTests {
   void addsUpTheOrdersOfEachDay() {
     var confirmed = placed("2026-12-01T00:00:00Z", "SKU-1", 2, "20.00");
     handle(new OrderEvent.Confirmed(confirmed, CUSTOMER));
-    handle(new PaymentEvent.Captured(confirmed, usd("40.00")));
-    handle(new PaymentEvent.Refunded(confirmed, UUID.randomUUID(), usd("5.00")));
-    handle(new PaymentEvent.Refunded(confirmed, UUID.randomUUID(), usd("2.50")));
+    handle(new Payment("payment.captured.v1", confirmed, usd("40.00")));
+    handle(new Payment("payment.refunded.v1", confirmed, usd("5.00")));
+    handle(new Payment("payment.refunded.v1", confirmed, usd("2.50")));
     handle(
         new OrderEvent.Rejected(
             placed("2026-12-01T12:00:00Z", "SKU-1", 1, "1.00"), CUSTOMER, "Why"));
@@ -79,8 +101,8 @@ class SalesReportTests {
             placedEvent(id, "SKU-1", 2, "20.00"),
             new OrderEvent.Confirmed(id, CUSTOMER),
             new OrderEvent.Cancelled(id, CUSTOMER, "Why"),
-            new PaymentEvent.Captured(id, usd("40.00")),
-            new PaymentEvent.Refunded(id, UUID.randomUUID(), usd("40.00")));
+            new Payment("payment.captured.v1", id, usd("40.00")),
+            new Payment("payment.refunded.v1", id, usd("40.00")));
 
     for (List<DomainEvent> order : permutations(events)) {
       sales.clear();
@@ -116,11 +138,13 @@ class SalesReportTests {
   void showsHowManyPaymentsFail() {
     var id = UUID.randomUUID();
     for (int i = 0; i < 2; i++) {
-      handle(new PaymentEvent.Authorized(id, usd("40.00")));
+      handle(new Payment("payment.authorized.v1", id, usd("40.00")));
     }
-    handle(new PaymentEvent.Declined(id, usd("40.00")));
-    handle(new PaymentEvent.CaptureFailed(id, usd("40.00")));
-    handle(new PaymentEvent.CaptureFailed(id, usd("40.00")), Instant.parse("2026-12-02T00:00:00Z"));
+    handle(new Payment("payment.declined.v1", id, usd("40.00")));
+    handle(new Payment("payment.capture-failed.v1", id, usd("40.00")));
+    handle(
+        new Payment("payment.capture-failed.v1", id, usd("40.00")),
+        Instant.parse("2026-12-02T00:00:00Z"));
 
     assertThat(get("/payments?from=2026-12-01&to=2026-12-02"))
         .isEqualTo(
@@ -198,8 +222,9 @@ class SalesReportTests {
   }
 
   private void handle(DomainEvent event, Instant time) {
-    sales.handle(
-        new ReceivedEvent(UUID.randomUUID(), event.type(), time, json.writeValueAsString(event)));
+    String content =
+        event instanceof Payment payment ? payment.content() : json.writeValueAsString(event);
+    sales.handle(new ReceivedEvent(UUID.randomUUID(), event.type(), time, content));
   }
 
   private String get(String path) {

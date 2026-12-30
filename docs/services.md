@@ -10,12 +10,16 @@ flowchart LR
     client[API client] --> gateway[Gateway]
     gateway --> core
     gateway --> notification[Notification service]
+    gateway --> payment[Payment service]
     core[Core<br/>all other modules] --> coredb[(atlas)]
     notification --> notificationdb[(notifications)]
     core -- events --> kafka[[Kafka]]
     kafka -- events --> notification
     notification -- internal API --> core
-    core --> provider[Payment provider]
+    core -- internal API --> payment
+    payment --> paymentdb[(payments)]
+    payment -- events --> kafka
+    payment --> provider[Payment provider]
     notification --> mail[Mail server]
 ```
 
@@ -24,6 +28,7 @@ flowchart LR
 | Gateway | `gateway` | 8080 |
 | Core | `core` | 8082 |
 | Notification service | `notification-service` | 8081 |
+| Payment service | `payment-service` | 8083 |
 | Technical code of every service | `platform` | |
 | What they send to each other | `contracts` | |
 | Helpers for tests | `test-support` | |
@@ -32,8 +37,8 @@ flowchart LR
 
 | Order | Module | Reason to leave | What makes it hard |
 |---|---|---|---|
-| 1 | notifications | Waits for a slow mail server. Nobody depends on it | Needs two answers from the core |
-| 2 | payments | Card payments need stricter rules and fewer people with access | Orders wait for its answer |
+| 1, done | notifications | Waits for a slow mail server. Nobody depends on it | Needs two answers from the core |
+| 2, done | payments | Card payments need stricter rules and fewer people with access | Orders wait for its answer |
 | 3 | fulfillment | Warehouses work at other times than the shop | Orders request and cancel shipments |
 | 4 | catalog | Read far more often than everything else, so it needs more servers | The cart and orders need prices |
 | 5 | inventory | Must stay fast during big sales | Every order needs it at once |
@@ -99,7 +104,11 @@ restarts, clients get a 503 for a few seconds, because there is only one copy of
 
 Paths that start with `/internal` are for services only. A service signs in with its name and
 secret at `POST /internal/v1/service-tokens`, and gets a token for 10 minutes with exactly the
-permissions it needs. The class `ServiceAccount` lists them.
+permissions it needs. The class `ServiceAccount` lists them. The core creates its own tokens.
+
+A caller must never read a missing answer as a "no". If the payment service does not answer, the
+money may be held or not. So the order keeps its state and asks again later, which is safe because
+every request has its effect only once.
 
 ## If something is down
 
@@ -108,5 +117,6 @@ permissions it needs. The class `ServiceAccount` lists them.
 | Gateway | Clients reach nothing. Work that has started continues |
 | Redis | The gateway stops limiting requests, and the core reads from its database |
 | Notification service | Orders continue. Emails go out when it is back |
+| Payment service | Customers can still order. The orders wait, and a job finishes them when it is back |
 | Core | Clients get a 503. Emails wait. The notification service tries again after a minute |
 | Core, for the check of tokens | The notification service still accepts tokens for some minutes, because it remembers the public key |

@@ -2,8 +2,8 @@ package com.atlascommerce.reporting.internal.application;
 
 import com.atlascommerce.fulfillment.ShipmentEvent;
 import com.atlascommerce.orders.OrderEvent;
-import com.atlascommerce.payments.PaymentEvent;
 import com.atlascommerce.platform.EventInbox;
+import com.atlascommerce.platform.Money;
 import com.atlascommerce.platform.ReadModel;
 import com.atlascommerce.platform.ReceivedEvent;
 import java.time.Instant;
@@ -27,6 +27,14 @@ import tools.jackson.databind.json.JsonMapper;
 class SalesReadModel implements ReadModel {
 
   private static final String NAME = "reporting";
+  private static final String PAYMENTS = "atlas.payments";
+
+  /**
+   * What we need from the events of the payment service. The folder "contracts" describes them.
+   *
+   * @param amount what was taken, or what was returned with this refund
+   */
+  private record Payment(UUID orderId, Money amount) {}
 
   private final EventInbox inbox;
   private final JdbcClient jdbc;
@@ -40,7 +48,7 @@ class SalesReadModel implements ReadModel {
 
   @KafkaListener(
       groupId = NAME,
-      topics = {OrderEvent.TOPIC, PaymentEvent.TOPIC, ShipmentEvent.TOPIC})
+      topics = {OrderEvent.TOPIC, PAYMENTS, ShipmentEvent.TOPIC})
   void receive(ConsumerRecord<String, String> message) {
     inbox.receive(this, message);
   }
@@ -52,7 +60,7 @@ class SalesReadModel implements ReadModel {
 
   @Override
   public List<String> topics() {
-    return List.of(OrderEvent.TOPIC, PaymentEvent.TOPIC, ShipmentEvent.TOPIC);
+    return List.of(OrderEvent.TOPIC, PAYMENTS, ShipmentEvent.TOPIC);
   }
 
   @Override
@@ -67,8 +75,8 @@ class SalesReadModel implements ReadModel {
       case "payment.authorized.v1" -> countPayment(event.time(), "authorized");
       case "payment.declined.v1" -> countPayment(event.time(), "declined");
       case "payment.capture-failed.v1" -> countPayment(event.time(), "capture_refused");
-      case "payment.captured.v1" -> captured(read(event, PaymentEvent.Captured.class));
-      case "payment.refunded.v1" -> refunded(read(event, PaymentEvent.Refunded.class));
+      case "payment.captured.v1" -> captured(read(event, Payment.class));
+      case "payment.refunded.v1" -> refunded(read(event, Payment.class));
       case "shipment.shipped.v1" ->
           reached(read(event, ShipmentEvent.Shipped.class).orderId(), "shipped_at", event.time());
       case "shipment.delivered.v1" ->
@@ -173,7 +181,7 @@ class SalesReadModel implements ReadModel {
         .update();
   }
 
-  private void captured(PaymentEvent.Captured payment) {
+  private void captured(Payment payment) {
     jdbc.sql(
             """
             INSERT INTO reporting.sale (order_id, captured) VALUES (:orderId, :amount)
@@ -185,7 +193,7 @@ class SalesReadModel implements ReadModel {
   }
 
   /** Adds the amount, because a payment can have several refunds. */
-  private void refunded(PaymentEvent.Refunded refund) {
+  private void refunded(Payment refund) {
     jdbc.sql(
             """
             INSERT INTO reporting.sale AS sale (order_id, refunded) VALUES (:orderId, :amount)

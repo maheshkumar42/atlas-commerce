@@ -14,6 +14,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
     properties = {
       "atlas.gateway.core-url=http://localhost:1",
       "atlas.gateway.notification-service-url=http://localhost:1",
+      "atlas.gateway.payment-service-url=http://localhost:1",
       "spring.data.redis.port=1"
     })
 @AutoConfigureMockMvc

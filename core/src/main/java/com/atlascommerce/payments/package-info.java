@@ -1,3 +1,3 @@
-/** Holding, taking and returning customers' money through the payment provider. */
-@org.springframework.modulith.ApplicationModule(allowedDependencies = "platform")
+/** Asks the payment service to hold, take and return customers' money. */
+@org.springframework.modulith.ApplicationModule(allowedDependencies = {"identity", "platform"})
 package com.atlascommerce.payments;

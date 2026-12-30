@@ -12,7 +12,7 @@ pick, pack and ship orders. Customers follow their parcels and get an email abou
 important step.
 
 Atlas started as one application, and becomes a set of [services](docs/services.md) step by step.
-The first one sends the emails.
+The first ones send the emails and handle the payments.
 
 ## Technology
 
@@ -35,10 +35,14 @@ docker compose up -d --wait
 ./mvnw -pl core -am spring-boot:run
 ```
 
-Start the other two in their own terminals:
+Start the others in their own terminals:
 
 ```bash
 ./mvnw -pl notification-service -am spring-boot:run
+```
+
+```bash
+./mvnw -pl payment-service -am spring-boot:run
 ```
 
 ```bash

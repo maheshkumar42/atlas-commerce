@@ -1,0 +1,11 @@
+{
+  "method": "POST",
+  "path": "/internal/v1/payments/{id}/capture",
+  "permission": "payments:process",
+  "request": {
+    "attempt": "00000000-0000-0000-0000-000000000001"
+  },
+  "answer": {
+    "status": "CAPTURED"
+  }
+}

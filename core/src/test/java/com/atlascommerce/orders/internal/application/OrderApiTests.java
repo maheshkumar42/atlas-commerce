@@ -6,7 +6,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
-import com.atlascommerce.PaymentSimulatorProcess;
+import com.atlascommerce.FakePaymentService;
 import com.atlascommerce.TestcontainersConfiguration;
 import com.atlascommerce.cart.ShoppingCarts;
 import com.atlascommerce.fulfillment.Shipments;
@@ -86,8 +86,7 @@ class OrderApiTests {
     assertThat(this.<String>read(placed, "$.shippingAddress.city")).isEqualTo("Austin");
     assertThat(states(placed))
         .containsExactly("CREATED", "INVENTORY_RESERVED", "PAYMENT_AUTHORIZED", "CONFIRMED");
-    assertThat(PaymentSimulatorProcess.recordsOf(id))
-        .containsOnlyOnce("\"amount\": 49.19, \"state\": \"HELD\"");
+    assertThat(FakePaymentService.moneyOf(id)).isEqualTo("[49.19 HELD]");
     assertThat(reservedUnits()).isEqualTo(2);
     assertThat(cartSize()).isZero();
   }
@@ -100,12 +99,7 @@ class OrderApiTests {
     cancel(id);
 
     assertThat(events(id))
-        .containsExactly(
-            "order.placed.v1",
-            "payment.authorized.v1",
-            "order.confirmed.v1",
-            "payment.voided.v1",
-            "order.cancelled.v1");
+        .containsExactly("order.placed.v1", "order.confirmed.v1", "order.cancelled.v1");
     assertThat(payload(id, "order.placed.v1"))
         .contains(sku, "\"quantity\":2", "49.19", customer.toString())
         .doesNotContain("Ana", "Main St", "tok_");
@@ -120,8 +114,7 @@ class OrderApiTests {
 
     jdbc.sql("UPDATE inventory.stock_item SET on_hand = 5 WHERE sku = ?").param(sku).update();
     String declined = read(place(UUID.randomUUID(), "49.19", "tok_declined"), "$.id");
-    assertThat(events(declined))
-        .containsExactly("order.placed.v1", "payment.declined.v1", "order.cancelled.v1");
+    assertThat(events(declined)).containsExactly("order.placed.v1", "order.cancelled.v1");
   }
 
   @Test
@@ -151,7 +144,7 @@ class OrderApiTests {
         .hasSize(1);
     assertThat(orderCount()).isEqualTo(1);
     assertThat(reservedUnits()).isEqualTo(2);
-    assertThat(PaymentSimulatorProcess.recordsOf(read(results.getFirst(), "$.id")))
+    assertThat(FakePaymentService.moneyOf(read(results.getFirst(), "$.id")))
         .containsOnlyOnce("HELD");
   }
 
@@ -266,7 +259,7 @@ class OrderApiTests {
             "CANCELLING",
             "CANCELLED");
     assertThat(reservedUnits()).isZero();
-    assertThat(PaymentSimulatorProcess.recordsOf(id)).contains("VOIDED").doesNotContain("HELD");
+    assertThat(FakePaymentService.moneyOf(id)).contains("VOIDED").doesNotContain("HELD");
   }
 
   @Test
@@ -319,7 +312,7 @@ class OrderApiTests {
     continueNow(id);
 
     assertThat(state(id)).isEqualTo("CONFIRMED");
-    assertThat(PaymentSimulatorProcess.recordsOf(id)).containsOnlyOnce("HELD");
+    assertThat(FakePaymentService.moneyOf(id)).containsOnlyOnce("HELD");
     assertThat(cartSize()).isZero();
   }
 
@@ -343,7 +336,7 @@ class OrderApiTests {
     assertThat(this.<String>read(order, "$.state")).isEqualTo("CANCELLED");
     assertThat(this.<List<String>>read(order, "$.history[*].reason"))
         .contains("We could not finish your order in time.");
-    assertThat(PaymentSimulatorProcess.recordsOf(id)).doesNotContain("HELD");
+    assertThat(FakePaymentService.moneyOf(id)).doesNotContain("HELD");
     assertThat(reservedUnits()).isZero();
     assertThat(events(id)).endsWith("order.cancelled.v1");
   }
@@ -418,18 +411,18 @@ class OrderApiTests {
     continueNow(id);
 
     assertThat(state(id)).isEqualTo("CANCELLED");
-    assertThat(PaymentSimulatorProcess.recordsOf(id)).contains("VOIDED").doesNotContain("HELD");
+    assertThat(FakePaymentService.moneyOf(id)).contains("VOIDED").doesNotContain("HELD");
   }
 
   @Test
   void cancellingAnUnknownPaymentFindsOutAndReturnsTheMoney() {
     fillCart(5, 2);
     String id = read(place(key, "49.19", "tok_lost_response"), "$.id");
-    assertThat(PaymentSimulatorProcess.recordsOf(id)).contains("HELD");
+    assertThat(FakePaymentService.moneyOf(id)).contains("HELD");
 
     assertThat(this.<String>read(cancel(id), "$.state")).isEqualTo("CANCELLED");
 
-    assertThat(PaymentSimulatorProcess.recordsOf(id)).contains("VOIDED").doesNotContain("HELD");
+    assertThat(FakePaymentService.moneyOf(id)).contains("VOIDED").doesNotContain("HELD");
   }
 
   @Test
@@ -461,7 +454,7 @@ class OrderApiTests {
     var order = process(stock, slowPayments).place(placeOrder());
 
     assertThat(order.state()).isEqualTo(OrderState.CANCELLED);
-    assertThat(PaymentSimulatorProcess.recordsOf(order.id().toString())).isEqualTo("[]");
+    assertThat(FakePaymentService.moneyOf(order.id().toString())).isEqualTo("[]");
     assertThat(reservedUnits()).isZero();
   }
 
@@ -481,7 +474,7 @@ class OrderApiTests {
 
     assertThat(state(id)).isEqualTo("CONFIRMED");
     assertThat(reservedUnits()).isEqualTo(2);
-    assertThat(PaymentSimulatorProcess.recordsOf(id)).containsOnlyOnce("HELD");
+    assertThat(FakePaymentService.moneyOf(id)).containsOnlyOnce("HELD");
   }
 
   @Test

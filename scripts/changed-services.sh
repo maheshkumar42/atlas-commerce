@@ -6,23 +6,24 @@
 # Without an old commit, or with an unknown one, it prints all of them.
 set -euo pipefail
 
-all='["gateway","core","notification-service"]'
+all='["gateway","core","notification-service","payment-service"]'
 old=${1:-}
 if [ -z "$old" ] || ! git cat-file -e "$old^{commit}" 2>/dev/null; then
   echo "$all"
   exit
 fi
 
-gateway='' core='' notification=''
+gateway='' core='' notification='' payment=''
 while IFS= read -r file; do
   case $file in
     gateway/*) gateway=1 ;;
-    core/* | payment-simulator/*) core=1 ;;
+    core/*) core=1 ;;
+    payment-service/* | payment-simulator/*) payment=1 ;;
     notification-service/*) notification=1 ;;
-    platform/* | test-support/* | contracts/*.json) core=1 notification=1 ;;
+    platform/* | test-support/* | contracts/*.json) core=1 notification=1 payment=1 ;;
     *.md | docs/* | compose.yaml | .env.example | scripts/*) ;;
     # Something for all of them, such as pom.xml, or something new that this list does not know.
-    *) gateway=1 core=1 notification=1 ;;
+    *) gateway=1 core=1 notification=1 payment=1 ;;
   esac
 done < <(git diff --name-only --no-renames "$old" HEAD)
 
@@ -30,4 +31,5 @@ names=()
 [ -n "$gateway" ] && names+=('"gateway"')
 [ -n "$core" ] && names+=('"core"')
 [ -n "$notification" ] && names+=('"notification-service"')
+[ -n "$payment" ] && names+=('"payment-service"')
 (IFS=, && echo "[${names[*]-}]")

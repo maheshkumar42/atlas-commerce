@@ -3,7 +3,7 @@ package com.atlascommerce.orders.internal.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
-import com.atlascommerce.PaymentSimulatorProcess;
+import com.atlascommerce.FakePaymentService;
 import com.atlascommerce.TestcontainersConfiguration;
 import com.atlascommerce.fulfillment.ShipmentTracking;
 import com.atlascommerce.fulfillment.Shipments;
@@ -204,12 +204,7 @@ class DeliveryTests {
 
     assertThat(state()).isEqualTo(OrderState.DELIVERY_FAILED);
     assertThat(stock()).isEqualTo("3 0");
-    assertThat(
-            jdbc.sql("SELECT state FROM payments.payment WHERE order_id = ?")
-                .param(id)
-                .query(String.class)
-                .single())
-        .isEqualTo("REFUNDED");
+    assertThat(FakePaymentService.refundsOf(id.toString())).containsExactly("49.19");
     assertThat(queries.getOwnShipment(customer(), id).updates().getLast().note())
         .isEqualTo("Nobody was home.");
   }
@@ -256,7 +251,7 @@ class DeliveryTests {
   }
 
   private String money() {
-    return PaymentSimulatorProcess.recordsOf(id.toString());
+    return FakePaymentService.moneyOf(id.toString());
   }
 
   /** Units on hand, and units reserved. */

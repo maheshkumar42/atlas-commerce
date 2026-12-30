@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/internal/v1/payments/{id}/cancellation",
+  "permission": "payments:process",
+  "request": {
+    "amount": {
+      "amount": 49.10,
+      "currency": "USD"
+    }
+  },
+  "answer": {
+    "released": true
+  }
+}

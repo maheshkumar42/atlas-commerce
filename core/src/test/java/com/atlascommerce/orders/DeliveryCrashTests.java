@@ -2,7 +2,8 @@ package com.atlascommerce.orders;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.atlascommerce.PaymentSimulatorProcess;
+import com.atlascommerce.Crashes;
+import com.atlascommerce.FakePaymentService;
 import com.atlascommerce.TestcontainersConfiguration;
 import com.atlascommerce.fulfillment.internal.application.WarehouseWork;
 import com.atlascommerce.orders.internal.application.OrderProcess;
@@ -25,7 +26,7 @@ import org.springframework.util.StringUtils;
  * arrived is refunded once. A cancelled order leaves nothing behind, not even in the warehouse.
  */
 @SpringBootTest
-@Import({TestcontainersConfiguration.class, Crashes.Configuration.class, TestShop.class})
+@Import({TestcontainersConfiguration.class, CrashConfiguration.class, TestShop.class})
 class DeliveryCrashTests {
 
   private enum Story {
@@ -144,12 +145,12 @@ class DeliveryCrashTests {
         .as(situation + ": units on hand and reserved")
         .isEqualTo(left ? "3 0" : "5 0");
 
-    var money = PaymentSimulatorProcess.recordsOf(id.toString());
-    assertThat(StringUtils.countOccurrencesOf(money, "\"amount\": 49.19"))
+    var money = FakePaymentService.moneyOf(id.toString());
+    assertThat(StringUtils.countOccurrencesOf(money, "49.19"))
         .as(situation + ": payments")
         .isEqualTo(1);
     assertThat(money).as(situation + ": money").contains(left ? "CAPTURED" : "VOIDED");
-    assertThat(refunds(id))
+    assertThat(FakePaymentService.refundsOf(id.toString()))
         .as(situation + ": refunds")
         .isEqualTo(story == Story.NEVER_ARRIVED ? List.of("49.19") : List.of());
 
@@ -178,17 +179,6 @@ class DeliveryCrashTests {
         .param(orderId)
         .query(String.class)
         .single();
-  }
-
-  private List<String> refunds(UUID orderId) {
-    return jdbc.sql(
-            """
-            SELECT r.amount::text FROM payments.refund r
-            JOIN payments.payment p ON p.id = r.payment_id WHERE p.order_id = ?
-            """)
-        .param(orderId)
-        .query(String.class)
-        .list();
   }
 
   private List<String> events(UUID orderId) {

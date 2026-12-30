@@ -20,6 +20,10 @@ public interface ReservationRepository extends JpaRepository<Reservation, UUID> 
   @Query("SELECT r FROM Reservation r WHERE r.id = :id")
   Optional<Reservation> findAndLock(UUID id);
 
+  /** Only the ID, because a loaded reservation can be out of date before we have the lock. */
+  @Query("SELECT r.id FROM Reservation r WHERE r.orderId = :orderId AND r.state IN :states")
+  Optional<UUID> findId(UUID orderId, Collection<ReservationState> states);
+
   Optional<Reservation> findByOrderIdAndStateIn(UUID orderId, Collection<ReservationState> states);
 
   @Query(

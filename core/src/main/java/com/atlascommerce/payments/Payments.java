@@ -5,7 +5,7 @@ import java.util.UUID;
 
 /**
  * Handles the one payment of each order. Every method is safe to repeat, and must be called outside
- * a database transaction, because it calls the payment provider.
+ * a database transaction, because it calls the payment service.
  */
 public interface Payments {
 
@@ -34,7 +34,7 @@ public interface Payments {
 
   /**
    * Returns everything that was not refunded yet, once for each order. If the provider does not
-   * answer, this module asks again later.
+   * answer, the payment service asks again later.
    */
   void refundRest(UUID orderId, String reason);
 }

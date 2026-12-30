@@ -67,7 +67,7 @@ Reports and other consumers of events follow a moment later.
 ## How we test it
 
 `OrderCrashTests` and `DeliveryCrashTests` stop the process just before and just after every commit and every
-call to the payment provider, one at a time, in eleven different stories. Another test
+call to the payment service, one at a time, in eleven different stories. Another test
 crashes again and again at random. After each crash there are only three good ends:
 
 1. The order is confirmed, and we hold its stock and its money exactly once.

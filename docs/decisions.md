@@ -519,3 +519,29 @@ and link to its replacement.
   `contracts`; always building everything, which gets slower with each service.
 - **Consequences:** A change in `platform` still builds every service that uses it. If CI fails for a
   service, a later change elsewhere does not test it again. Start CI by hand for that.
+
+## ADR-044: Orders ask the payment service directly
+
+- **Status:** Accepted
+- **Context:** A customer wants to know at once whether the card was accepted. But a request to
+  another service can fail in more ways than a method call.
+- **Decision:** The core calls the payment service over HTTP, with the same operations that the
+  module had. No answer, a timeout or an error of the service means "unknown", and the order asks
+  again. A refused request is a bug, so it is saved as a problem of the order and never ignored.
+- **Alternatives:** Commands and answers through Kafka, which would survive every outage by itself,
+  but the customer would have to wait for the result in another way; a workflow engine such as
+  Temporal, which is a lot to run for five steps.
+- **Consequences:** An order needs both services at once to be confirmed at once. If the payment
+  service is down, customers can still order, and their orders are confirmed later.
+
+## ADR-045: The core does not start before its payments have moved
+
+- **Status:** Accepted
+- **Context:** If the core asked a payment service that does not know the old payments, it would hold
+  the money of open orders a second time, and never release the first.
+- **Decision:** A script copies the payments, compares the numbers and renames the old tables. A
+  migration of the core fails as long as the old tables still have payments. The script refuses to
+  work while the old core is running.
+- **Alternatives:** Writing to both databases for some time, which avoids the interruption but is
+  hard to get right with money; a warning in the instructions, which is easy to miss.
+- **Consequences:** The shop stops for about a minute during this upgrade.

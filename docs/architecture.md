@@ -15,7 +15,8 @@ flowchart LR
     modules --> db[(PostgreSQL<br/>one schema per module)]
     app -- events from the outbox --> kafka[[Kafka]]
     kafka -- events for reports --> app
-    modules --> provider[Payment provider simulator<br/>separate process]
+    modules -- internal API --> payments[Payment service]
+    payments --> provider[Payment provider simulator<br/>separate process]
 ```
 
 ## Module structure

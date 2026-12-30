@@ -1,0 +1,15 @@
+{
+  "method": "POST",
+  "path": "/internal/v1/payments/{id}/authorization",
+  "permission": "payments:process",
+  "request": {
+    "amount": {
+      "amount": 49.10,
+      "currency": "USD"
+    },
+    "token": "tok_approved"
+  },
+  "answer": {
+    "status": "AUTHORIZED"
+  }
+}

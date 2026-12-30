@@ -18,6 +18,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.IntFunction;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -180,6 +181,44 @@ class ReservationServiceTests {
             });
 
     assertThat(totals(east, shirt)).isEqualTo(new Totals(5, 2));
+  }
+
+  @Test
+  void waitsForAChangeThatHappensAtTheSameTime() throws Exception {
+    var order = UUID.randomUUID();
+    receive(east, shirt, 5);
+    var first = reservations.reserve(order, Map.of(shirt, 1)).orElseThrow();
+
+    try (var executor = Executors.newSingleThreadExecutor()) {
+      var second =
+          transaction.execute(status -> {
+            jdbc.sql("UPDATE inventory.reservation SET version = version + 1 WHERE id = ?")
+                .param(first.id())
+                .update();
+            var waiting = executor.submit(() -> reservations.reserve(order, Map.of(shirt, 1)));
+            untilSomeoneWaitsForUs();
+            return waiting;
+          });
+      assertThat(second.get().orElseThrow().id()).isEqualTo(first.id());
+    }
+  }
+
+  private void untilSomeoneWaitsForUs() {
+    for (int i = 0; i < 500; i++) {
+      boolean waits =
+          jdbc.sql(
+                  """
+                  SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                      WHERE pg_backend_pid() = ANY (pg_blocking_pids(pid)))
+                  """)
+              .query(Boolean.class)
+              .single();
+      if (waits) {
+        return;
+      }
+      LockSupport.parkNanos(10_000_000);
+    }
+    throw new AssertionError("Nobody waits for the lock");
   }
 
   @Test

@@ -62,9 +62,10 @@ atlas:
     # An order that is not confirmed after this time is cancelled, for example because the
     # payment provider did not answer.
     finish-within: 24h
-  payment-provider:
-    url: ${PAYMENT_PROVIDER_URL:http://localhost:8090}
-    # After this time, the result of a request is unknown, and we ask again later.
-    timeout: 3s
+  payment-service:
+    url: ${PAYMENT_SERVICE_URL:http://localhost:8083}
+    # Longer than two calls to the payment provider, which a cancellation can need. After this
+    # time, the result of a request is unknown, and we ask again later.
+    timeout: 8s
   mail:
     sender: ${MAIL_SENDER:no-reply@atlas.example}

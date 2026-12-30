@@ -1,0 +1,8 @@
+{
+  "method": "POST",
+  "path": "/internal/v1/payments/{id}/refund",
+  "permission": "payments:process",
+  "request": {
+    "reason": "The delivery failed."
+  }
+}

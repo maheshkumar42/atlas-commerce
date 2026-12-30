@@ -3,8 +3,8 @@ package com.atlascommerce.payments.internal.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
+import com.atlascommerce.PaymentServiceTestConfiguration;
 import com.atlascommerce.PaymentSimulatorProcess;
-import com.atlascommerce.TestcontainersConfiguration;
 import com.atlascommerce.payments.PaymentStatus;
 import com.atlascommerce.payments.Payments;
 import com.atlascommerce.platform.Money;
@@ -27,7 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** Uses the real simulator over HTTP. */
 @SpringBootTest
-@Import(TestcontainersConfiguration.class)
+@Import(PaymentServiceTestConfiguration.class)
 class PaymentServiceTests {
 
   private static final Money AMOUNT = Money.usd(new BigDecimal("49.19"));

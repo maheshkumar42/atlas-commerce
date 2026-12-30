@@ -40,7 +40,6 @@ class AtlasCommerceApplicationTests {
             "inventory",
             "cart",
             "orders",
-            "payments",
             "fulfillment",
             "notifications",
             "reporting");

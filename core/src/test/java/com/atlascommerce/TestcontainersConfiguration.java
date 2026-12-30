@@ -21,7 +21,7 @@ public class TestcontainersConfiguration {
   @Bean
   DynamicPropertyRegistrar coreSettings() {
     return properties -> {
-      properties.add("atlas.payment-provider.url", PaymentSimulatorProcess::url);
+      properties.add("atlas.payment-service.url", FakePaymentService::url);
       properties.add("atlas.security.token-private-key", TestTokens::privateKey);
     };
   }

@@ -334,6 +334,10 @@ and a later version deletes it.
 
 ## payments
 
+These tables are in their own database, `payments`. Only the payment service can read it. It also
+has its own `platform` tables. If you upgraded from an older version, the schema `payments_moved` in
+the database of the core is the old copy. Nothing uses it.
+
 ```mermaid
 erDiagram
     PAYMENT ||--o{ PAYMENT_OPERATION : "asked the provider to"

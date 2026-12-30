@@ -28,16 +28,23 @@ import org.springframework.web.servlet.function.ServerResponse;
 class Routes {
 
   @ConfigurationProperties("atlas.gateway")
-  record Settings(URI coreUrl, URI notificationServiceUrl) {}
+  record Settings(URI coreUrl, URI notificationServiceUrl, URI paymentServiceUrl) {}
 
   @Bean
   RouterFunction<ServerResponse> allRoutes(Settings services) {
     return to(
             services.notificationServiceUrl(),
             path("/api/v1/notifications/**").or(path("/api/v1/services/notifications/**")))
+        .and(
+            to(
+                services.paymentServiceUrl(),
+                path("/api/v1/payments/**")
+                    .or(path("/api/v1/payment-reconciliations/**"))
+                    .or(path("/api/v1/services/payments/**"))))
         .and(to(services.coreUrl(), path("/api/v1/**")))
         .and(docs("core", services.coreUrl()))
-        .and(docs("notification-service", services.notificationServiceUrl()));
+        .and(docs("notification-service", services.notificationServiceUrl()))
+        .and(docs("payment-service", services.paymentServiceUrl()));
   }
 
   private static RouterFunction<ServerResponse> to(URI service, RequestPredicate requests) {

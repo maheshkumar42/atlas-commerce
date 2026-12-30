@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
+import com.atlascommerce.PaymentServiceTestConfiguration;
 import com.atlascommerce.PaymentSimulatorProcess;
-import com.atlascommerce.TestcontainersConfiguration;
 import com.atlascommerce.payments.Payments;
 import com.atlascommerce.payments.internal.domain.Discrepancy;
 import com.atlascommerce.payments.internal.domain.Discrepancy.Type;
@@ -40,7 +40,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 /** Refunds and reconciliation, with the real simulator. */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@Import(PaymentServiceTestConfiguration.class)
 class PaymentAdminApiTests {
 
   private static final Money AMOUNT = Money.usd(new BigDecimal("49.19"));

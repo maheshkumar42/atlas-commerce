@@ -5,8 +5,8 @@ are the only agreement.
 
 | Folder | What it describes | Sender |
 |---|---|---|
-| `events` | Every event in Kafka. The file name is its type | core |
-| `http` | The internal API. `permission` is what the caller needs | core |
+| `events` | Every event in Kafka. The file name is its type | `payment.*` come from the payment service, and all others from the core |
+| `http` | The internal API. `permission` is what the caller needs | `payment-*` are answered by the payment service, and all others by the core |
 
 Both sides test the same file. The sender's tests fail if it sends something else. The
 receiver's tests use the example as input, so they fail if it cannot read it.
