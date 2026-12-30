@@ -13,6 +13,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,6 +29,9 @@ import java.util.stream.Collectors;
 @Entity(name = "CustomerOrder")
 @Table(schema = "orders", name = "customer_order")
 public class Order extends BaseEntity {
+
+  private static final Duration SHORTEST_WAIT = Duration.ofMinutes(1);
+  private static final Duration LONGEST_WAIT = Duration.ofHours(1);
 
   @Column(nullable = false, updatable = false)
   private UUID customerId;
@@ -58,9 +62,17 @@ public class Order extends BaseEntity {
 
   @Embedded private Address shippingAddress;
 
+  /** Kept only until the payment has a result. */
+  @Column(length = 100)
+  private String paymentToken;
+
   private UUID reservationId;
 
   private Instant reservedUntil;
+
+  /** When a job continues this order, if it is still unfinished then. */
+  @Column(nullable = false)
+  private Instant nextAttemptAt;
 
   @ElementCollection
   @CollectionTable(
@@ -80,7 +92,8 @@ public class Order extends BaseEntity {
       List<OrderLine> lines,
       Amounts amounts,
       String promotionCode,
-      Address shippingAddress) {
+      Address shippingAddress,
+      String paymentToken) {
     if (lines.isEmpty()) {
       throw new IllegalArgumentException("An order needs at least one line");
     }
@@ -91,7 +104,9 @@ public class Order extends BaseEntity {
     this.amounts = amounts;
     this.promotionCode = promotionCode;
     this.shippingAddress = shippingAddress;
+    this.paymentToken = paymentToken;
     change(OrderState.CREATED, null);
+    planNextAttempt(Instant.now());
   }
 
   /** Tells whether a repeated request asks for the same thing as the first one. */
@@ -99,10 +114,40 @@ public class Order extends BaseEntity {
     return shippingAddress.equals(address) && getTotal().equals(total);
   }
 
+  /**
+   * Waits half as long as the order has been stuck, between a minute and an hour. So a long outage
+   * does not cause endless requests.
+   */
+  public void planNextAttempt(Instant now) {
+    Duration wait = Duration.between(history.getLast().changedAt(), now).dividedBy(2);
+    if (wait.compareTo(SHORTEST_WAIT) < 0) {
+      wait = SHORTEST_WAIT;
+    } else if (wait.compareTo(LONGEST_WAIT) > 0) {
+      wait = LONGEST_WAIT;
+    }
+    nextAttemptAt = now.plus(wait);
+  }
+
   public void stockReserved(UUID reservationId, Instant reservedUntil) {
     moveTo(OrderState.INVENTORY_RESERVED, null);
     this.reservationId = reservationId;
     this.reservedUntil = reservedUntil;
+  }
+
+  /** The first reservation may have expired while we waited for the payment. */
+  public void replaceReservation(UUID reservationId) {
+    if (state != OrderState.PAYMENT_AUTHORIZED) {
+      throw new IllegalStateException("Order " + getId() + " is " + state);
+    }
+    this.reservationId = reservationId;
+  }
+
+  public void paymentAuthorized() {
+    moveTo(OrderState.PAYMENT_AUTHORIZED, null);
+  }
+
+  public void confirm() {
+    moveTo(OrderState.CONFIRMED, null);
   }
 
   public void reject(String reason) {
@@ -129,11 +174,6 @@ public class Order extends BaseEntity {
     moveTo(OrderState.CANCELLED, null);
   }
 
-  /** The time to pay is over, and the stock is no longer held. */
-  public boolean isUnpaidTooLong(Instant now) {
-    return state == OrderState.INVENTORY_RESERVED && !now.isBefore(reservedUntil);
-  }
-
   private void moveTo(OrderState next, String reason) {
     if (!state.canBecome(next)) {
       throw new IllegalStateException(
@@ -144,6 +184,9 @@ public class Order extends BaseEntity {
 
   private void change(OrderState next, String reason) {
     this.state = next;
+    if (next != OrderState.CREATED && next != OrderState.INVENTORY_RESERVED) {
+      paymentToken = null;
+    }
     history.add(new StateChange(next, reason, Instant.now()));
   }
 
@@ -183,12 +226,20 @@ public class Order extends BaseEntity {
     return shippingAddress;
   }
 
+  public String getPaymentToken() {
+    return paymentToken;
+  }
+
   public UUID getReservationId() {
     return reservationId;
   }
 
   public Instant getReservedUntil() {
     return reservedUntil;
+  }
+
+  public Instant getNextAttemptAt() {
+    return nextAttemptAt;
   }
 
   public List<StateChange> getHistory() {

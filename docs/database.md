@@ -190,6 +190,8 @@ erDiagram
         varchar recipient "with the rest of the address"
         uuid reservation_id "belongs to inventory"
         timestamptz reserved_until
+        varchar payment_token "deleted after the payment"
+        timestamptz next_attempt_at "when a job continues it"
         bigint version
     }
     ORDER_LINE {
@@ -211,3 +213,31 @@ erDiagram
 
 An order copies the names, prices and address, so later changes elsewhere never
 affect it.
+
+## payments
+
+```mermaid
+erDiagram
+    PAYMENT ||--o{ PAYMENT_OPERATION : "asked the provider to"
+    PAYMENT {
+        uuid id PK
+        uuid order_id UK "belongs to orders"
+        numeric amount
+        varchar state
+        varchar token "deleted after the authorization"
+        varchar authorization_id "belongs to the provider"
+        bigint version
+    }
+    PAYMENT_OPERATION {
+        uuid payment_id PK
+        integer position PK
+        uuid key UK "sent to the provider"
+        varchar type "AUTHORIZE or VOID"
+        varchar result "PENDING while unknown"
+        varchar detail
+        timestamptz started_at
+        timestamptz finished_at
+    }
+```
+
+A payment has at most one `PENDING` operation.

@@ -8,6 +8,7 @@ import com.atlascommerce.orders.internal.domain.Order;
 import com.atlascommerce.orders.internal.domain.OrderLine;
 import com.atlascommerce.orders.internal.domain.OrderState;
 import com.atlascommerce.orders.internal.persistence.OrderRepository;
+import com.atlascommerce.payments.Payments;
 import com.atlascommerce.platform.AuditLog;
 import com.atlascommerce.platform.ConflictException;
 import com.atlascommerce.platform.Constraints;
@@ -15,8 +16,8 @@ import com.atlascommerce.platform.Money;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -34,13 +35,11 @@ public class OrderProcess {
 
   private static final Logger log = LoggerFactory.getLogger(OrderProcess.class);
 
-  private static final Set<OrderState> NEEDS_NO_STOCK =
-      Set.of(OrderState.REJECTED, OrderState.CANCELLING, OrderState.CANCELLED);
-
   private final OrderRepository orders;
   private final OrderQueries queries;
   private final ShoppingCarts carts;
   private final StockReservations stock;
+  private final Payments payments;
   private final AuditLog audit;
   private final TransactionTemplate transaction;
 
@@ -49,12 +48,14 @@ public class OrderProcess {
       OrderQueries queries,
       ShoppingCarts carts,
       StockReservations stock,
+      Payments payments,
       AuditLog audit,
       TransactionTemplate transaction) {
     this.orders = orders;
     this.queries = queries;
     this.carts = carts;
     this.stock = stock;
+    this.payments = payments;
     this.audit = audit;
     this.transaction = transaction;
   }
@@ -85,23 +86,21 @@ public class OrderProcess {
     return queries.get(id);
   }
 
-  /** Continues an unfinished order from its saved state. Does nothing if it is not unfinished. */
+  /** Continues an unfinished order from its saved state, as far as possible. */
   void resume(UUID id) {
-    OrderState state =
-        transaction.execute(status -> {
-          Order order = lock(id);
-          if (order.isUnpaidTooLong(Instant.now())) {
-            order.startCancelling("The payment was not completed in time.");
-          }
-          return order.getState();
-        });
-    switch (state) {
-      case CREATED -> reserveStock(id);
-      case CANCELLING -> finishCancelling(id);
-      default -> {
-        // Nothing to do yet. Payment comes next.
-      }
-    }
+    OrderState state = change(id, order -> order.planNextAttempt(Instant.now()));
+    OrderState previous;
+    do {
+      previous = state;
+      state =
+          switch (previous) {
+            case CREATED -> reserveStock(id);
+            case INVENTORY_RESERVED -> authorizePayment(id);
+            case PAYMENT_AUTHORIZED -> confirm(id);
+            case CANCELLING -> finishCancelling(id);
+            default -> previous;
+          };
+    } while (state != previous);
   }
 
   /** The order is saved, so an error now is not the customer's problem: a job tries again. */
@@ -173,50 +172,116 @@ public class OrderProcess {
             totals.shipping().amount(),
             totals.total().amount()),
         cart.promotionProblem() == null ? cart.promotionCode() : null,
-        request.shippingAddress());
+        request.shippingAddress(),
+        request.paymentToken());
   }
 
-  private void reserveStock(UUID id) {
-    record Needed(UUID customerId, UUID cartRevision, Map<String, Integer> quantities) {}
-    Needed needed =
-        transaction.execute(status -> {
-          Order order = lock(id);
-          return new Needed(order.getCustomerId(), order.getCartRevision(), order.getQuantities());
-        });
-
-    var reservation = stock.reserve(id, needed.quantities());
-    if (reservation.isPresent()) {
-      // Before the next state is saved, so that a crash in between repeats it.
-      carts.clearIfUnchanged(needed.customerId(), needed.cartRevision());
-    }
-
+  private OrderState reserveStock(UUID id) {
+    var reservation = stock.reserve(id, load(id).getQuantities());
     OrderState state =
-        transaction.execute(status -> {
-          Order order = lock(id);
-          // The order may have been cancelled, or finished by another thread, in the meantime.
-          if (order.getState() == OrderState.CREATED) {
-            reservation.ifPresentOrElse(
-                held -> order.stockReserved(held.id(), held.expiresAt()),
-                () -> order.reject("We do not have every item in stock."));
-          }
-          return order.getState();
-        });
-    if (NEEDS_NO_STOCK.contains(state)) {
+        changeIf(
+            OrderState.CREATED,
+            id,
+            current ->
+                reservation.ifPresentOrElse(
+                    held -> current.stockReserved(held.id(), held.expiresAt()),
+                    () -> current.reject("We do not have every item in stock.")));
+    if (isCancelled(state)) {
       reservation.ifPresent(held -> stock.release(held.id()));
     }
+    return state;
   }
 
-  private void finishCancelling(UUID id) {
-    UUID reservationId = transaction.execute(status -> lock(id).getReservationId());
-    if (reservationId != null) {
-      stock.release(reservationId);
+  /** An unknown result changes nothing. The order waits, and a job asks again. */
+  private OrderState authorizePayment(UUID id) {
+    Order order = load(id);
+    if (order.getState() != OrderState.INVENTORY_RESERVED) {
+      return order.getState();
     }
-    transaction.executeWithoutResult(status -> {
-      Order order = lock(id);
-      if (order.getState() == OrderState.CANCELLING) {
-        order.finishCancelling();
+    // If the order is cancelled now, the cancellation also finds and cancels this payment.
+    var payment = payments.authorize(id, order.getTotal(), order.getPaymentToken());
+    return changeIf(
+        OrderState.INVENTORY_RESERVED,
+        id,
+        current -> {
+          switch (payment) {
+            case AUTHORIZED -> current.paymentAuthorized();
+            case DECLINED -> current.startCancelling("The payment was declined.");
+            case CANCELLED -> current.startCancelling("The payment was cancelled.");
+            case UNKNOWN -> log.warn("The payment of order {} has no result yet", id);
+          }
+        });
+  }
+
+  /** The stock is reserved again if the payment took too long. */
+  private OrderState confirm(UUID id) {
+    Order order = load(id);
+    var reservation = stock.reserve(id, order.getQuantities());
+    // Saved before it is confirmed, so that a cancellation always finds the stock to release.
+    OrderState state =
+        changeIf(
+            OrderState.PAYMENT_AUTHORIZED,
+            id,
+            current ->
+                reservation.ifPresentOrElse(
+                    held -> current.replaceReservation(held.id()),
+                    () ->
+                        current.startCancelling("An item sold out before the payment finished.")));
+    if (isCancelled(state)) {
+      reservation.ifPresent(held -> stock.release(held.id()));
+    }
+    if (state != OrderState.PAYMENT_AUTHORIZED || !stock.confirm(reservation.orElseThrow().id())) {
+      return state;
+    }
+    // Not earlier, because a customer whose card is declined wants to try again with the same cart.
+    carts.clearIfUnchanged(order.getCustomerId(), order.getCartRevision());
+    return changeIf(OrderState.PAYMENT_AUTHORIZED, id, Order::confirm);
+  }
+
+  /** The stock goes first, because others can buy it even if the payment provider is down. */
+  private OrderState finishCancelling(UUID id) {
+    Order order = load(id);
+    // Without a reservation, the order never got as far as the payment.
+    if (order.getReservationId() != null) {
+      stock.release(order.getReservationId());
+      if (!payments.cancel(id, order.getTotal())) {
+        log.warn("The payment of order {} is not cancelled yet", id);
+        return OrderState.CANCELLING;
       }
+    }
+    return changeIf(OrderState.CANCELLING, id, Order::finishCancelling);
+  }
+
+  private static boolean isCancelled(OrderState state) {
+    return state == OrderState.CANCELLING || state == OrderState.CANCELLED;
+  }
+
+  /** Loads the order with its lines, for use outside a transaction. */
+  private Order load(UUID id) {
+    return transaction.execute(status -> {
+      Order order = lock(id);
+      order.getLines();
+      return order;
     });
+  }
+
+  private OrderState change(UUID id, Consumer<Order> change) {
+    return transaction.execute(status -> {
+      Order order = lock(id);
+      change.accept(order);
+      return order.getState();
+    });
+  }
+
+  /** Does nothing if another request or job changed the state in the meantime. */
+  private OrderState changeIf(OrderState expected, UUID id, Consumer<Order> change) {
+    return change(
+        id,
+        order -> {
+          if (order.getState() == expected) {
+            change.accept(order);
+          }
+        });
   }
 
   /** Must be called in a transaction. */

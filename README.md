@@ -5,7 +5,8 @@
 The backend of a multi-warehouse online retailer, designed so that stock is
 never oversold and customers are never charged twice, even when systems fail.
 
-**Status:** in development. The catalog, inventory, security, cart and orders are ready. Payments are next.
+**Status:** in development. The catalog, inventory, security, cart and orders are ready.
+Payments can be held and released. Taking and refunding money is next.
 
 ## Technology
 
@@ -29,6 +30,18 @@ docker compose up -d --wait
 
 Then open http://localhost:8080/swagger-ui.html. Emails are not really sent. Read
 them at http://localhost:8025.
+
+Payments go to a simulated payment company, which also runs in Docker. The payment
+token of an order decides what happens:
+
+| Token | Result |
+|---|---|
+| `tok_approved` | The payment works |
+| `tok_declined` | The bank says no |
+| `tok_lost_response` | The money is held, but the answer gets lost |
+| `tok_unavailable` | The first request fails |
+
+See the money it holds at http://localhost:8090/v1/authorizations.
 
 To run the application in a container instead:
 

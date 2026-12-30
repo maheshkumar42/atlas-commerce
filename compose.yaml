@@ -34,6 +34,24 @@ services:
       - "127.0.0.1:1025:1025"
       - "127.0.0.1:8025:8025"
 
+  # Pretends to be a payment company. See what it did at http://localhost:8090/v1/authorizations.
+  payment-simulator:
+    image: eclipse-temurin:25-jdk
+    command: java /simulator/PaymentSimulator.java
+    volumes:
+      - ./payment-simulator:/simulator:ro
+    environment:
+      SIMULATOR_DELAY_MS: ${SIMULATOR_DELAY_MS:-200}
+      SIMULATOR_FAILURE_PERCENT: ${SIMULATOR_FAILURE_PERCENT:-0}
+      SIMULATOR_LOST_PERCENT: ${SIMULATOR_LOST_PERCENT:-0}
+    ports:
+      - "127.0.0.1:8090:8090"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/localhost/8090"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
   app:
     build: .
     profiles: [app]
@@ -49,6 +67,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD}
       REDIS_HOST: redis
       MAIL_HOST: mail
+      PAYMENT_PROVIDER_URL: http://payment-simulator:8090
       JWT_SECRET: ${JWT_SECRET}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}

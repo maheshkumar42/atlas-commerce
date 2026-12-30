@@ -13,6 +13,7 @@ import com.atlascommerce.platform.PageView;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
 import java.math.BigDecimal;
 import java.net.URI;
@@ -38,6 +39,7 @@ class OrderController {
 
   record PlaceOrderRequest(
       @NotNull @Valid Address shippingAddress,
+      @NotNull @Pattern(regexp = "tok_[A-Za-z0-9_]{1,90}") String paymentToken,
       @NotNull @PositiveOrZero @Digits(integer = 17, fraction = 2) BigDecimal expectedTotal) {}
 
   private final OrderProcess process;
@@ -50,7 +52,10 @@ class OrderController {
 
   /**
    * Orders the cart. The Idempotency-Key header is a new UUID for each order, reused only to repeat
-   * the same request. The order may be REJECTED, so always check its state.
+   * the same request.
+   *
+   * <p>Always check the state of the order. CONFIRMED means it is paid. INVENTORY_RESERVED means we
+   * are still waiting for the payment. REJECTED and CANCELLED orders have a reason in the history.
    */
   @PostMapping
   ResponseEntity<OrderView> place(
@@ -63,6 +68,7 @@ class OrderController {
                 CurrentUser.id(customer),
                 idempotencyKey,
                 request.shippingAddress(),
+                request.paymentToken(),
                 Money.usd(request.expectedTotal())));
     return ResponseEntity.created(URI.create("/api/v1/orders/" + order.id())).body(order);
   }

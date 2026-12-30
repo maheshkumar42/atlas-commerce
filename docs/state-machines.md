@@ -36,8 +36,8 @@ stateDiagram-v2
 - `READY_TO_SHIP` closes the race between cancelling and capturing payment.
 - `DELIVERY_FAILED` triggers a full refund. Refunds do not change order state.
 - The order state shows progress. The reservation has its own state and may
-  expire while the order is still `INVENTORY_RESERVED`. The order is then
-  cancelled within seconds.
+  expire while the order is still `INVENTORY_RESERVED`. When the payment
+  succeeds later, the stock is reserved again.
 
 ## Inventory reservation
 
@@ -72,6 +72,7 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
     [*] --> AUTHORIZATION_PENDING
+    [*] --> VOIDED: cancelled before it started
     AUTHORIZATION_PENDING --> AUTHORIZED: approved
     AUTHORIZATION_PENDING --> DECLINED: declined
     AUTHORIZED --> CAPTURE_PENDING: order packed

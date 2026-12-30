@@ -32,7 +32,7 @@ BR numbers refer to `prd.md`.
 | Failure                                 | Result                                                         |
 | --------------------------------------- | -------------------------------------------------------------- |
 | Not enough stock                        | Order becomes `REJECTED`. Payment is never attempted.          |
-| Payment declined                        | Stock is released. Order becomes `CANCELLED`.                  |
+| Payment declined                        | Stock is released. Order becomes `CANCELLED`. The cart stays.  |
 | Payment outcome unknown                 | The order is returned as pending. Reconciliation resolves it.  |
 | Reservation expired before confirmation | Reserve once more. If that fails, void the payment and cancel. |
 | Application crashes                     | Processing resumes from the last saved state.                  |
@@ -109,8 +109,8 @@ BR numbers refer to `prd.md`.
 1. The actor requests cancellation.
 2. The system changes the order to `CANCELLING`. From here it cannot ship.
 3. The system stops any fulfillment work.
-4. The system voids the payment authorization, if there is one.
-5. The system releases the stock, if it is still reserved.
+4. The system releases the stock, if it is still reserved.
+5. The system voids the payment authorization, if there is one.
 6. The order becomes `CANCELLED`, and the customer is notified.
 
 **Alternative flows**

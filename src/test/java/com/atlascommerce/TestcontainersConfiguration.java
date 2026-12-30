@@ -3,6 +3,7 @@ package com.atlascommerce;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
+import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
@@ -19,6 +20,11 @@ public class TestcontainersConfiguration {
   @ServiceConnection(name = "redis")
   GenericContainer<?> redisContainer() {
     return new GenericContainer<>("redis:8").withExposedPorts(6379);
+  }
+
+  @Bean
+  DynamicPropertyRegistrar paymentSimulator() {
+    return properties -> properties.add("atlas.payment-provider.url", PaymentSimulatorProcess::url);
   }
 
   @Bean

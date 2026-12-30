@@ -40,6 +40,13 @@ probably stolen.
 
 A correct password or a password reset clears the count of password checks.
 
+## Payments
+
+- We receive a token instead of card details, and reject everything that does not
+  look like a token.
+- The token is deleted as soon as the payment has a result. The database checks
+  this.
+
 ## Audit log
 
 Every change to users, products, categories, promotions, warehouses and stock

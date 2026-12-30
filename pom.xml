@@ -130,6 +130,10 @@
                 <version>${spotless.version}</version>
                 <configuration>
                     <java>
+                        <includes>
+                            <include>src/*/java/**/*.java</include>
+                            <include>payment-simulator/*.java</include>
+                        </includes>
                         <googleJavaFormat>
                             <version>${google-java-format.version}</version>
                         </googleJavaFormat>

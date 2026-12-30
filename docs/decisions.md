@@ -246,3 +246,28 @@ and link to its replacement.
   module or the payment provider is remote.
 - **Consequences:** After an error, the customer may see `CREATED` or
   `CANCELLING` for a short time. Clients must check the state of an order.
+
+## ADR-022: Remember payments that were cancelled before they started
+
+- **Status:** Accepted
+- **Context:** An order can be cancelled just before its payment starts. The
+  payment would then hold money for an order that is already cancelled.
+- **Decision:** Cancelling creates the payment as `VOIDED` if there is none. Each
+  order can have only one payment, so a late request finds it and stops.
+- **Alternatives:** Checking the order again after the payment, which fails if
+  the application stops in between.
+- **Consequences:** The payments table also has rows for payments that never
+  reached the provider.
+
+## ADR-023: Wait longer between attempts
+
+- **Status:** Accepted. Changes when the job of ADR-021 runs.
+- **Context:** While the payment provider is down, every new order stays
+  unfinished. Asking for all of them every 15 seconds would make things worse.
+- **Decision:** Each order stores the time of its next attempt. It waits half as
+  long as it has been stuck, between a minute and an hour. An order is never
+  cancelled only because its payment has no result yet.
+- **Alternatives:** A fixed waiting time; cancelling after 15 minutes, although
+  the payment may have worked.
+- **Consequences:** After a long outage, an order can wait up to an hour more.
+  The customer can cancel it at any time.

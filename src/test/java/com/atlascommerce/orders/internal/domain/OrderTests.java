@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import com.atlascommerce.platform.ConflictException;
 import com.atlascommerce.platform.Money;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -90,16 +91,27 @@ class OrderTests {
   }
 
   @Test
-  void isUnpaidTooLongOnlyWhileItWaitsForPayment() {
+  void keepsThePaymentTokenOnlyUntilThePaymentHasAResult() {
+    var paid = order();
+    paid.stockReserved(UUID.randomUUID(), NOW);
+    assertThat(paid.getPaymentToken()).isEqualTo("tok_approved");
+    paid.paymentAuthorized();
+    assertThat(paid.getPaymentToken()).isNull();
+
+    var cancelled = order();
+    cancelled.startCancelling(null);
+    assertThat(cancelled.getPaymentToken()).isNull();
+  }
+
+  @ParameterizedTest
+  @CsvSource({"PT0S, PT1M", "PT2M, PT1M", "PT30M, PT15M", "PT2H, PT1H", "P3D, PT1H"})
+  void waitsLongerTheLongerItIsStuck(Duration stuckFor, Duration wait) {
     var order = order();
-    assertThat(order.isUnpaidTooLong(NOW)).isFalse();
+    Instant now = order.getHistory().getLast().changedAt().plus(stuckFor);
 
-    order.stockReserved(UUID.randomUUID(), NOW);
+    order.planNextAttempt(now);
 
-    assertThat(order.isUnpaidTooLong(NOW.minusMillis(1))).isFalse();
-    assertThat(order.isUnpaidTooLong(NOW)).isTrue();
-    order.startCancelling(null);
-    assertThat(order.isUnpaidTooLong(NOW)).isFalse();
+    assertThat(order.getNextAttemptAt()).isEqualTo(now.plus(wait));
   }
 
   @Test
@@ -131,7 +143,8 @@ class OrderTests {
             new BigDecimal("5.99"),
             new BigDecimal("16.79")),
         null,
-        ADDRESS);
+        ADDRESS,
+        "tok_approved");
   }
 
   private static Money usd(String amount) {

@@ -6,12 +6,14 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
+import com.atlascommerce.PaymentSimulatorProcess;
 import com.atlascommerce.TestcontainersConfiguration;
 import com.atlascommerce.cart.ShoppingCarts;
 import com.atlascommerce.inventory.StockReservations;
 import com.atlascommerce.orders.internal.domain.Address;
 import com.atlascommerce.orders.internal.domain.OrderState;
 import com.atlascommerce.orders.internal.persistence.OrderRepository;
+import com.atlascommerce.payments.Payments;
 import com.atlascommerce.platform.AuditLog;
 import com.atlascommerce.platform.Money;
 import com.jayway.jsonpath.JsonPath;
@@ -25,6 +27,8 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.AdditionalAnswers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -52,6 +56,7 @@ class OrderApiTests {
   @Autowired private OrderQueries queries;
   @Autowired private ShoppingCarts carts;
   @Autowired private StockReservations stock;
+  @Autowired private Payments payments;
   @Autowired private AuditLog audit;
   @Autowired private TransactionTemplate transaction;
 
@@ -68,14 +73,16 @@ class OrderApiTests {
     assertThat(placed).hasStatus(HttpStatus.CREATED);
     String id = read(placed, "$.id");
     assertThat(placed).hasHeader(HttpHeaders.LOCATION, "/api/v1/orders/" + id);
-    assertThat(this.<String>read(placed, "$.state")).isEqualTo("INVENTORY_RESERVED");
-    assertThat(this.<String>read(placed, "$.reservedUntil")).isNotNull();
+    assertThat(this.<String>read(placed, "$.state")).isEqualTo("CONFIRMED");
     assertThat(this.<Integer>read(placed, "$.items[0].quantity")).isEqualTo(2);
     assertThat(this.<Double>read(placed, "$.items[0].lineTotal.amount")).isEqualTo(40.0);
     assertThat(this.<Double>read(placed, "$.totals.tax.amount")).isEqualTo(3.2);
     assertThat(this.<Double>read(placed, "$.totals.total.amount")).isEqualTo(49.19);
     assertThat(this.<String>read(placed, "$.shippingAddress.city")).isEqualTo("Austin");
-    assertThat(states(placed)).containsExactly("CREATED", "INVENTORY_RESERVED");
+    assertThat(states(placed))
+        .containsExactly("CREATED", "INVENTORY_RESERVED", "PAYMENT_AUTHORIZED", "CONFIRMED");
+    assertThat(PaymentSimulatorProcess.recordsOf(id))
+        .containsOnlyOnce("\"amount\": 49.19, \"state\": \"HELD\"");
     assertThat(reservedUnits()).isEqualTo(2);
     assertThat(cartSize()).isZero();
   }
@@ -107,6 +114,8 @@ class OrderApiTests {
         .hasSize(1);
     assertThat(orderCount()).isEqualTo(1);
     assertThat(reservedUnits()).isEqualTo(2);
+    assertThat(PaymentSimulatorProcess.recordsOf(read(results.getFirst(), "$.id")))
+        .containsOnlyOnce("HELD");
   }
 
   @Test
@@ -156,7 +165,7 @@ class OrderApiTests {
     receiveStock(5);
     assertThat(this.<String>read(place(key, "49.19"), "$.state")).isEqualTo("REJECTED");
     assertThat(this.<String>read(place(UUID.randomUUID(), "49.19"), "$.state"))
-        .isEqualTo("INVENTORY_RESERVED");
+        .isEqualTo("CONFIRMED");
   }
 
   @Test
@@ -167,6 +176,8 @@ class OrderApiTests {
         .hasStatus(HttpStatus.BAD_REQUEST);
     assertThat(send(HttpMethod.POST, "/orders", body("49.19").replace("Austin", " ")))
         .hasStatus(HttpStatus.BAD_REQUEST);
+    // A card number must never get further than this.
+    assertThat(place(key, "49.19", "4242424242424242")).hasStatus(HttpStatus.BAD_REQUEST);
 
     jdbc.sql("UPDATE catalog.product SET active = false WHERE sku = ?").param(sku).update();
     assertThat(place(key, "49.19")).hasStatus(HttpStatus.CONFLICT);
@@ -184,7 +195,7 @@ class OrderApiTests {
         .hasStatus(HttpStatus.NOT_FOUND);
     assertThat(this.<Integer>read(send(stranger, HttpMethod.GET, "/orders", ""), "$.totalItems"))
         .isZero();
-    assertThat(state(id)).isEqualTo("INVENTORY_RESERVED");
+    assertThat(state(id)).isEqualTo("CONFIRMED");
   }
 
   @Test
@@ -202,7 +213,7 @@ class OrderApiTests {
   }
 
   @Test
-  void cancellingGivesTheStockBackOnce() throws Exception {
+  void cancellingGivesTheStockAndMoneyBackOnce() throws Exception {
     fillCart(5, 2);
     String id = read(place(key, "49.19"), "$.id");
 
@@ -210,8 +221,15 @@ class OrderApiTests {
 
     assertThat(results).allMatch(result -> result.getResponse().getStatus() == 200);
     assertThat(states(cancel(id)))
-        .containsExactly("CREATED", "INVENTORY_RESERVED", "CANCELLING", "CANCELLED");
+        .containsExactly(
+            "CREATED",
+            "INVENTORY_RESERVED",
+            "PAYMENT_AUTHORIZED",
+            "CONFIRMED",
+            "CANCELLING",
+            "CANCELLED");
     assertThat(reservedUnits()).isZero();
+    assertThat(PaymentSimulatorProcess.recordsOf(id)).contains("VOIDED").doesNotContain("HELD");
   }
 
   @Test
@@ -219,8 +237,8 @@ class OrderApiTests {
     fillCart(5, 2);
     String id = read(place(key, "49.19"), "$.id");
 
-    var reserved = manage(HttpMethod.GET, "/managed-orders?state=INVENTORY_RESERVED&size=1", "");
-    assertThat(this.<String>read(reserved, "$.items[0].id")).isEqualTo(id);
+    var confirmed = manage(HttpMethod.GET, "/managed-orders?state=CONFIRMED&size=1", "");
+    assertThat(this.<String>read(confirmed, "$.items[0].id")).isEqualTo(id);
     var cancelled =
         manage(
             HttpMethod.POST,
@@ -235,32 +253,146 @@ class OrderApiTests {
   }
 
   @Test
-  void anUnpaidOrderIsCancelledWhenItsTimeIsOver() {
+  void withADeclinedCardTheCustomerCanTryAgainWithTheSameCart() {
     fillCart(5, 2);
-    String id = read(place(key, "49.19"), "$.id");
-    jobs.finishOrders();
-    assertThat(state(id)).isEqualTo("INVENTORY_RESERVED");
 
-    update(id, "reserved_until = now() - interval '1 second'");
-    jobs.finishOrders();
+    var declined = place(key, "49.19", "tok_declined");
 
-    assertThat(state(id)).isEqualTo("CANCELLED");
+    assertThat(this.<String>read(declined, "$.state")).isEqualTo("CANCELLED");
+    assertThat(this.<List<String>>read(declined, "$.history[*].reason"))
+        .contains("The payment was declined.");
     assertThat(reservedUnits()).isZero();
+    assertThat(cartSize()).isEqualTo(1);
+    assertThat(this.<String>read(place(UUID.randomUUID(), "49.19"), "$.state"))
+        .isEqualTo("CONFIRMED");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"tok_lost_response", "tok_unavailable"})
+  void anUnknownPaymentIsFinishedLaterAndNeverHeldTwice(String token) {
+    fillCart(5, 2);
+
+    var placed = place(key, "49.19", token);
+    String id = read(placed, "$.id");
+    assertThat(this.<String>read(placed, "$.state")).isEqualTo("INVENTORY_RESERVED");
+    assertThat(this.<String>read(placed, "$.reservedUntil")).isNotNull();
+    jobs.finishOrders();
+    assertThat(state(id)).as("too early to ask again").isEqualTo("INVENTORY_RESERVED");
+
+    continueNow(id);
+
+    assertThat(state(id)).isEqualTo("CONFIRMED");
+    assertThat(PaymentSimulatorProcess.recordsOf(id)).containsOnlyOnce("HELD");
+    assertThat(cartSize()).isZero();
   }
 
   @Test
-  void continuesAfterACrashThatHappenedBeforeTheResultWasSaved() {
+  void aLatePaymentReservesTheStockAgain() {
+    fillCart(5, 2);
+    String id = read(place(key, "49.19", "tok_lost_response"), "$.id");
+    jdbc.sql(
+            """
+            UPDATE inventory.reservation SET expires_at = now() - interval '1 second'
+            WHERE order_id = ?::uuid
+            """)
+        .param(id)
+        .update();
+
+    continueNow(id);
+
+    assertThat(state(id)).isEqualTo("CONFIRMED");
+    assertThat(reservedUnits()).isEqualTo(2);
+    assertThat(
+            jdbc.sql(
+                    """
+                    SELECT r.state FROM orders.customer_order o
+                    JOIN inventory.reservation r ON r.id = o.reservation_id
+                    WHERE o.id = ?::uuid
+                    """)
+                .param(id)
+                .query(String.class)
+                .single())
+        .isEqualTo("CONFIRMED");
+  }
+
+  @Test
+  void aLatePaymentIsReturnedWhenTheStockIsGone() {
+    fillCart(5, 2);
+    String id = read(place(key, "49.19", "tok_lost_response"), "$.id");
+    jdbc.sql("UPDATE inventory.reservation SET state = 'EXPIRED' WHERE order_id = ?::uuid")
+        .param(id)
+        .update();
+    jdbc.sql("UPDATE inventory.stock_item SET on_hand = 0, reserved = 0 WHERE sku = ?")
+        .param(sku)
+        .update();
+
+    continueNow(id);
+
+    assertThat(state(id)).isEqualTo("CANCELLED");
+    assertThat(PaymentSimulatorProcess.recordsOf(id)).contains("VOIDED").doesNotContain("HELD");
+  }
+
+  @Test
+  void cancellingAnUnknownPaymentFindsOutAndReturnsTheMoney() {
+    fillCart(5, 2);
+    String id = read(place(key, "49.19", "tok_lost_response"), "$.id");
+    assertThat(PaymentSimulatorProcess.recordsOf(id)).contains("HELD");
+
+    assertThat(this.<String>read(cancel(id), "$.state")).isEqualTo("CANCELLED");
+
+    assertThat(PaymentSimulatorProcess.recordsOf(id)).contains("VOIDED").doesNotContain("HELD");
+  }
+
+  @Test
+  void aLostAnswerToACancellationIsFinishedLater() {
+    fillCart(5, 2);
+    String id = read(place(key, "49.19", "tok_void_lost"), "$.id");
+
+    assertThat(this.<String>read(cancel(id), "$.state")).isEqualTo("CANCELLING");
+    assertThat(reservedUnits()).as("others can already buy it").isZero();
+
+    continueNow(id);
+    assertThat(state(id)).isEqualTo("CANCELLED");
+  }
+
+  @Test
+  void cancellingJustBeforeThePaymentStartsPreventsIt() {
+    fillCart(5, 2);
+    var slowPayments = mock(Payments.class, AdditionalAnswers.delegatesTo(payments));
+    doAnswer(
+            call -> {
+              UUID id = call.getArgument(0);
+              assertThat(this.<String>read(cancel(id.toString()), "$.state"))
+                  .isEqualTo("CANCELLED");
+              return payments.authorize(id, call.getArgument(1), call.getArgument(2));
+            })
+        .when(slowPayments)
+        .authorize(any(), any(), any());
+
+    var order = process(stock, slowPayments).place(placeOrder());
+
+    assertThat(order.state()).isEqualTo(OrderState.CANCELLED);
+    assertThat(PaymentSimulatorProcess.recordsOf(order.id().toString())).isEqualTo("[]");
+    assertThat(reservedUnits()).isZero();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"CREATED", "INVENTORY_RESERVED", "PAYMENT_AUTHORIZED"})
+  void continuesAfterACrashThatHappenedBeforeTheNextStepWasSaved(String lastSaved) {
     fillCart(5, 2);
     String id = read(place(key, "49.19"), "$.id");
-    update(id, "state = 'CREATED', reservation_id = NULL, reserved_until = NULL");
+    update(
+        id,
+        "state = '%s', payment_token = %s"
+            .formatted(lastSaved, "PAYMENT_AUTHORIZED".equals(lastSaved) ? "NULL" : "'tok_x'"));
     jobs.finishOrders();
-    assertThat(state(id)).as("too young to be stuck").isEqualTo("CREATED");
+    assertThat(state(id)).as("too young to be stuck").isEqualTo(lastSaved);
 
-    update(id, "updated_at = now() - interval '2 minutes'");
-    jobs.finishOrders();
+    continueNow(id);
 
-    assertThat(state(id)).isEqualTo("INVENTORY_RESERVED");
+    assertThat(state(id)).isEqualTo("CONFIRMED");
     assertThat(reservedUnits()).isEqualTo(2);
+    assertThat(PaymentSimulatorProcess.recordsOf(id)).containsOnlyOnce("HELD");
   }
 
   @Test
@@ -279,10 +411,8 @@ class OrderApiTests {
     assertThat(cancelled).hasStatusOk();
     assertThat(this.<String>read(cancelled, "$.state")).isEqualTo("CANCELLING");
 
-    update(
-        id,
-        "updated_at = now() - interval '2 minutes', reservation_id = '" + reservation + "'::uuid");
-    jobs.finishOrders();
+    update(id, "reservation_id = '" + reservation + "'::uuid");
+    continueNow(id);
     assertThat(state(id)).isEqualTo("CANCELLED");
     assertThat(reservedUnits()).isZero();
   }
@@ -291,7 +421,6 @@ class OrderApiTests {
   void cancellingWhileStockIsBeingReservedLeavesNothingReserved() {
     fillCart(5, 2);
     var slowStock = mock(StockReservations.class, AdditionalAnswers.delegatesTo(stock));
-    var process = new OrderProcess(orders, queries, carts, slowStock, audit, transaction);
     doAnswer(
             call -> {
               UUID id = call.getArgument(0);
@@ -301,13 +430,7 @@ class OrderApiTests {
         .when(slowStock)
         .reserve(any(), any());
 
-    var order =
-        process.place(
-            new PlaceOrder(
-                customer,
-                key,
-                new Address("Ana Diaz", "1 Main St", null, "Austin", "TX", "78701", "US"),
-                Money.usd(new BigDecimal("49.19"))));
+    var order = process(slowStock, payments).place(placeOrder());
 
     assertThat(order.state()).isEqualTo(OrderState.CANCELLED);
     assertThat(reservedUnits()).isZero();
@@ -371,20 +494,45 @@ class OrderApiTests {
         .hasStatusOk();
   }
 
+  /** Creates a process with some parts replaced, to control what happens in between. */
+  private OrderProcess process(StockReservations stock, Payments payments) {
+    return new OrderProcess(orders, queries, carts, stock, payments, audit, transaction);
+  }
+
+  private PlaceOrder placeOrder() {
+    return new PlaceOrder(
+        customer,
+        key,
+        new Address("Ana Diaz", "1 Main St", null, "Austin", "TX", "78701", "US"),
+        "tok_approved",
+        Money.usd(new BigDecimal("49.19")));
+  }
+
+  /** Runs the job as if the waiting time of the order was over. */
+  private void continueNow(String id) {
+    update(id, "next_attempt_at = now()");
+    jobs.finishOrders();
+  }
+
   private MvcTestResult place(UUID idempotencyKey, String expectedTotal) {
+    return place(idempotencyKey, expectedTotal, "tok_approved");
+  }
+
+  private MvcTestResult place(UUID idempotencyKey, String expectedTotal, String token) {
     return mvc.post()
         .uri("/api/v1/orders")
         .with(user(customer.toString()).authorities(new SimpleGrantedAuthority("orders:place")))
         .header("Idempotency-Key", idempotencyKey)
         .contentType(MediaType.APPLICATION_JSON)
-        .content(body(expectedTotal))
+        .content(body(expectedTotal).replace("tok_approved", token))
         .exchange();
   }
 
   private static String body(String expectedTotal) {
     return """
     {"shippingAddress": {"recipient": "Ana Diaz", "line1": "1 Main St", "city": "Austin",
-     "region": "TX", "postalCode": "78701", "country": "US"}, "expectedTotal": %s}
+     "region": "TX", "postalCode": "78701", "country": "US"},
+     "paymentToken": "tok_approved", "expectedTotal": %s}
     """
         .formatted(expectedTotal);
   }

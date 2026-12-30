@@ -29,13 +29,15 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
 
   Page<Order> findByState(OrderState state, Pageable pageable);
 
-  /** Finds orders that a crash or an error left unfinished, and orders nobody paid for. */
+  /** Finds orders that a crash, an error or an unknown payment left unfinished. */
   @Query(
       """
       SELECT o.id FROM CustomerOrder o
-      WHERE (o.state IN (OrderState.CREATED, OrderState.CANCELLING) AND o.updatedAt <= :stuckSince)
-          OR (o.state = OrderState.INVENTORY_RESERVED AND o.reservedUntil <= :now)
-      ORDER BY o.updatedAt
+      WHERE o.nextAttemptAt <= :now
+          AND o.state IN (
+              OrderState.CREATED, OrderState.INVENTORY_RESERVED, OrderState.PAYMENT_AUTHORIZED,
+              OrderState.CANCELLING)
+      ORDER BY o.nextAttemptAt
       """)
-  List<UUID> findUnfinished(Instant stuckSince, Instant now, Limit limit);
+  List<UUID> findUnfinished(Instant now, Limit limit);
 }

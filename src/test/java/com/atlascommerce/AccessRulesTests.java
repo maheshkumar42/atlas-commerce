@@ -138,6 +138,7 @@ class AccessRulesTests {
          "email": "%1$s@example.com", "roles": ["CUSTOMER"], "version": 0,
          "type": "PERCENT", "value": 10, "minimumSubtotal": 0,
          "startsAt": "2026-01-01T00:00:00Z", "endsAt": "2027-01-01T00:00:00Z", "expectedTotal": 1,
+         "paymentToken": "tok_approved",
          "shippingAddress": {"recipient": "Test", "line1": "Test", "city": "Test",
           "postalCode": "1", "country": "US"}}
         """

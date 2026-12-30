@@ -1,7 +1,6 @@
 package com.atlascommerce.orders.internal.application;
 
 import com.atlascommerce.orders.internal.persistence.OrderRepository;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -16,10 +15,7 @@ import org.springframework.stereotype.Component;
 class OrderJobs {
 
   private static final Logger log = LoggerFactory.getLogger(OrderJobs.class);
-  private static final int BATCH_SIZE = 500;
-
-  /** Younger orders are probably still being handled by the request that placed them. */
-  private static final Duration STUCK_AFTER = Duration.ofMinutes(1);
+  private static final int BATCH_SIZE = 100;
 
   private final OrderRepository orders;
   private final OrderProcess process;
@@ -31,8 +27,7 @@ class OrderJobs {
 
   @Scheduled(initialDelay = 15, fixedDelay = 15, timeUnit = TimeUnit.SECONDS)
   void finishOrders() {
-    Instant now = Instant.now();
-    for (UUID id : orders.findUnfinished(now.minus(STUCK_AFTER), now, Limit.of(BATCH_SIZE))) {
+    for (UUID id : orders.findUnfinished(Instant.now(), Limit.of(BATCH_SIZE))) {
       try {
         process.resume(id);
       } catch (RuntimeException e) {

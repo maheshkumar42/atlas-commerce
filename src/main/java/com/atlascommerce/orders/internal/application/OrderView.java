@@ -12,7 +12,7 @@ import java.util.UUID;
 /**
  * An order as it was placed, with its current state.
  *
- * @param reservedUntil how long the stock is held for an unpaid order, or null
+ * @param reservedUntil how long the stock is held while the payment has no result, or null
  */
 public record OrderView(
     UUID id,
