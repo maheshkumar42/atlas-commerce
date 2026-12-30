@@ -220,3 +220,29 @@ and link to its replacement.
 - **Alternatives:** Editing with a history of versions.
 - **Consequences:** A correction needs a new code. Limits on how often a code can
   be used are not supported yet.
+
+## ADR-020: Recognize a cart that was already ordered
+
+- **Status:** Accepted
+- **Context:** An idempotency key stops a repeated request, but two browser tabs
+  send different keys for the same cart.
+- **Decision:** Every change gives the cart a new revision. An order stores the
+  revision, and a unique index allows one open order per revision. Emptying the
+  cart also needs the same revision, so it never removes a later change.
+- **Alternatives:** Locking the cart while an order is placed, which would keep a
+  transaction open across modules.
+- **Consequences:** After a rejection or cancellation, the same cart can be
+  ordered again.
+
+## ADR-021: Finish orders from their saved state
+
+- **Status:** Accepted
+- **Context:** Placing or cancelling an order changes several modules, and the
+  application can stop between two steps.
+- **Decision:** Each step is saved on its own and is safe to repeat. The request
+  runs the steps at once. A job every 15 seconds continues orders that were left
+  unfinished for a minute, and cancels orders that were not paid in time.
+- **Alternatives:** One transaction across all modules, which breaks as soon as a
+  module or the payment provider is remote.
+- **Consequences:** After an error, the customer may see `CREATED` or
+  `CANCELLING` for a short time. Clients must check the state of an order.

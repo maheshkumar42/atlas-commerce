@@ -6,7 +6,7 @@ import java.util.Set;
 public enum Role {
   CUSTOMER("orders:place"),
   INVENTORY_MANAGER("catalog:manage", "stock:read", "stock:manage"),
-  ORDER_MANAGER("stock:read"),
+  ORDER_MANAGER("orders:manage", "stock:read"),
   WAREHOUSE_MANAGER("stock:read"),
   PAYMENT_ADMIN,
   SYSTEM_ADMIN("users:manage", "audit:read");

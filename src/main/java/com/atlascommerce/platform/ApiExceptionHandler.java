@@ -57,7 +57,10 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
   @ExceptionHandler(ConflictException.class)
   ResponseEntity<Object> handleConflict(ConflictException exception, WebRequest request) {
-    return problem(exception, HttpStatus.CONFLICT, exception.getMessage(), request);
+    var status = HttpStatus.CONFLICT;
+    var body = ProblemDetail.forStatusAndDetail(status, exception.getMessage());
+    exception.details().forEach(body::setProperty);
+    return handleExceptionInternal(exception, body, new HttpHeaders(), status, request);
   }
 
   @ExceptionHandler(OptimisticLockingFailureException.class)

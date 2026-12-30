@@ -153,6 +153,7 @@ erDiagram
     CART {
         uuid customer_id PK
         uuid promotion_id FK
+        uuid revision "new after every change"
         timestamptz updated_at "empty after 30 days"
     }
     CART_ITEM {
@@ -172,3 +173,41 @@ erDiagram
         bigint version
     }
 ```
+
+## orders
+
+```mermaid
+erDiagram
+    CUSTOMER_ORDER ||--|{ ORDER_LINE : contains
+    CUSTOMER_ORDER ||--|{ ORDER_STATE_CHANGE : "went through"
+    CUSTOMER_ORDER {
+        uuid id PK
+        uuid customer_id
+        uuid idempotency_key "unique per customer"
+        uuid cart_revision "unique for open orders"
+        varchar state
+        numeric total "with subtotal, discount, tax and shipping"
+        varchar recipient "with the rest of the address"
+        uuid reservation_id "belongs to inventory"
+        timestamptz reserved_until
+        bigint version
+    }
+    ORDER_LINE {
+        uuid order_id PK
+        integer position PK
+        varchar sku
+        varchar name
+        numeric unit_price
+        integer quantity
+    }
+    ORDER_STATE_CHANGE {
+        uuid order_id PK
+        integer position PK
+        varchar state
+        varchar reason
+        timestamptz changed_at
+    }
+```
+
+An order copies the names, prices and address, so later changes elsewhere never
+affect it.

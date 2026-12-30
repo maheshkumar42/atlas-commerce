@@ -101,6 +101,13 @@ class AccessRulesTests {
     "GET,  /promotions,                   INVENTORY_MANAGER",
     "POST, /promotions,                   INVENTORY_MANAGER",
     "POST, /promotions/{id}/deactivate,   INVENTORY_MANAGER",
+    "POST, /orders,                       CUSTOMER",
+    "GET,  /orders,                       CUSTOMER",
+    "GET,  /orders/{id},                  CUSTOMER",
+    "POST, /orders/{id}/cancel,           CUSTOMER",
+    "GET,  /managed-orders,               ORDER_MANAGER",
+    "GET,  /managed-orders/{id},          ORDER_MANAGER",
+    "POST, /managed-orders/{id}/cancel,   ORDER_MANAGER",
   })
   void protectedEndpointsAllowOnlyTheRightRoles(String method, String path, String allowed) {
     assertThat(status(method, path, null)).as("no token").isEqualTo(401);
@@ -130,7 +137,9 @@ class AccessRulesTests {
          "categoryId": "%1$s", "warehouseId": "%1$s", "quantity": 1, "reason": "Test",
          "email": "%1$s@example.com", "roles": ["CUSTOMER"], "version": 0,
          "type": "PERCENT", "value": 10, "minimumSubtotal": 0,
-         "startsAt": "2026-01-01T00:00:00Z", "endsAt": "2027-01-01T00:00:00Z"}
+         "startsAt": "2026-01-01T00:00:00Z", "endsAt": "2027-01-01T00:00:00Z", "expectedTotal": 1,
+         "shippingAddress": {"recipient": "Test", "line1": "Test", "city": "Test",
+          "postalCode": "1", "country": "US"}}
         """
             .formatted(id, id.substring(0, 18).toUpperCase());
     var request =

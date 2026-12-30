@@ -2,15 +2,18 @@ package com.atlascommerce.cart;
 
 import com.atlascommerce.platform.Money;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * A cart with current prices.
  *
+ * @param revision changes with every change of the cart. Null if there is no cart.
  * @param promotionCode the code the customer entered, or null
  * @param promotionProblem why the code gives no discount right now, or null
  * @param canBeOrdered false when the cart is empty or has an item we no longer sell
  */
 public record CartView(
+    UUID revision,
     List<Item> items,
     String promotionCode,
     String promotionProblem,

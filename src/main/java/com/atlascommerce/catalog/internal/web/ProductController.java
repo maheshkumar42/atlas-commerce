@@ -1,6 +1,5 @@
 package com.atlascommerce.catalog.internal.web;
 
-import com.atlascommerce.catalog.internal.application.PageView;
 import com.atlascommerce.catalog.internal.application.PriceChangeView;
 import com.atlascommerce.catalog.internal.application.ProductSearch;
 import com.atlascommerce.catalog.internal.application.ProductService;
@@ -9,6 +8,7 @@ import com.atlascommerce.catalog.internal.application.ProductView;
 import com.atlascommerce.catalog.internal.domain.Sku;
 import com.atlascommerce.platform.Access;
 import com.atlascommerce.platform.Money;
+import com.atlascommerce.platform.PageView;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;

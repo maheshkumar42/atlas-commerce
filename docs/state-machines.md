@@ -36,7 +36,8 @@ stateDiagram-v2
 - `READY_TO_SHIP` closes the race between cancelling and capturing payment.
 - `DELIVERY_FAILED` triggers a full refund. Refunds do not change order state.
 - The order state shows progress. The reservation has its own state and may
-  expire while the order is still `INVENTORY_RESERVED`.
+  expire while the order is still `INVENTORY_RESERVED`. The order is then
+  cancelled within seconds.
 
 ## Inventory reservation
 

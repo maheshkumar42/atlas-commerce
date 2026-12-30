@@ -70,9 +70,20 @@ public class CartRepository {
     if (expired) {
       clear(customerId);
     }
-    jdbc.sql("UPDATE cart.cart SET updated_at = now() WHERE customer_id = :customerId")
+    jdbc.sql(
+            """
+            UPDATE cart.cart SET updated_at = now(), revision = gen_random_uuid()
+            WHERE customer_id = :customerId
+            """)
         .param("customerId", customerId)
         .update();
+  }
+
+  public Optional<UUID> findRevision(UUID customerId) {
+    return jdbc.sql("SELECT revision FROM cart.cart WHERE customer_id = :customerId")
+        .param("customerId", customerId)
+        .query(UUID.class)
+        .optional();
   }
 
   public void setQuantity(UUID customerId, String sku, int quantity) {
@@ -110,6 +121,14 @@ public class CartRepository {
         .param("customerId", customerId)
         .update();
     setPromotion(customerId, null);
+  }
+
+  /** Also deletes the items. A change that is still being saved wins, because it has the lock. */
+  public void deleteIfUnchanged(UUID customerId, UUID revision) {
+    jdbc.sql("DELETE FROM cart.cart WHERE customer_id = :customerId AND revision = :revision")
+        .param("customerId", customerId)
+        .param("revision", revision)
+        .update();
   }
 
   public int deleteExpired() {

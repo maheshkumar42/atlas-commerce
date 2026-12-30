@@ -1,0 +1,57 @@
+package com.atlascommerce.orders.internal.application;
+
+import com.atlascommerce.orders.internal.domain.OrderState;
+import com.atlascommerce.orders.internal.persistence.OrderRepository;
+import com.atlascommerce.platform.NotFoundException;
+import com.atlascommerce.platform.PageView;
+import java.util.UUID;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional(readOnly = true)
+public class OrderQueries {
+
+  /** IDs increase over time, so this is also the order in which they were placed. */
+  private static final Sort NEWEST_FIRST = Sort.by("id").descending();
+
+  private final OrderRepository orders;
+
+  OrderQueries(OrderRepository orders) {
+    this.orders = orders;
+  }
+
+  /** Someone else's order looks the same as one that does not exist. */
+  public OrderView getOwn(UUID customerId, UUID id) {
+    return orders
+        .findByIdAndCustomerId(id, customerId)
+        .map(OrderView::of)
+        .orElseThrow(() -> notFound(id));
+  }
+
+  public OrderView get(UUID id) {
+    return orders.findById(id).map(OrderView::of).orElseThrow(() -> notFound(id));
+  }
+
+  public PageView<OrderSummary> findOwn(UUID customerId, int page, int size) {
+    var request = PageRequest.of(page, size, NEWEST_FIRST);
+    return PageView.of(orders.findByCustomerId(customerId, request).map(OrderSummary::of));
+  }
+
+  /**
+   * Finds the orders of all customers.
+   *
+   * @param state only orders in this state, or null for all
+   */
+  public PageView<OrderSummary> findAll(OrderState state, int page, int size) {
+    var request = PageRequest.of(page, size, NEWEST_FIRST);
+    var found = state == null ? orders.findAll(request) : orders.findByState(state, request);
+    return PageView.of(found.map(OrderSummary::of));
+  }
+
+  static NotFoundException notFound(UUID id) {
+    return new NotFoundException("Order " + id + " does not exist.");
+  }
+}

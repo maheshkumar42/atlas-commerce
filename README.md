@@ -5,7 +5,7 @@
 The backend of a multi-warehouse online retailer, designed so that stock is
 never oversold and customers are never charged twice, even when systems fail.
 
-**Status:** in development. The catalog, inventory and security are ready. Orders are next.
+**Status:** in development. The catalog, inventory, security, cart and orders are ready. Payments are next.
 
 ## Technology
 

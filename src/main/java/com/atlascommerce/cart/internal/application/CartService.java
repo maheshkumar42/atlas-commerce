@@ -1,6 +1,7 @@
 package com.atlascommerce.cart.internal.application;
 
 import com.atlascommerce.cart.CartView;
+import com.atlascommerce.cart.ShoppingCarts;
 import com.atlascommerce.cart.internal.domain.PricingRules;
 import com.atlascommerce.cart.internal.domain.Promotion;
 import com.atlascommerce.cart.internal.persistence.CartRepository;
@@ -20,12 +21,13 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Every method works on the customer's own cart, so nobody can reach another one. */
 @Service
 @Transactional
-public class CartService {
+public class CartService implements ShoppingCarts {
 
   private static final int MAXIMUM_LINES = 50;
 
@@ -45,8 +47,12 @@ public class CartService {
     this.rules = rules;
   }
 
-  /** Calculates the cart with the prices of this moment. */
-  @Transactional(readOnly = true)
+  /**
+   * Calculates the cart with the prices of this moment. The isolation level makes every query see
+   * the same moment, so the revision always belongs to the items.
+   */
+  @Override
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public CartView get(UUID customerId) {
     List<Line> lines = carts.findLines(customerId);
     var products = catalog.find(lines.stream().map(Line::sku).collect(Collectors.toSet()));
@@ -64,6 +70,7 @@ public class CartService {
     Money discount = promotion == null ? Money.ZERO : promotion.discount(subtotal, now);
 
     return new CartView(
+        carts.findRevision(customerId).orElse(null),
         items,
         promotion == null ? null : promotion.getCode(),
         promotion == null ? null : promotion.problem(subtotal, now).orElse(null),
@@ -96,6 +103,11 @@ public class CartService {
     carts.open(customerId);
     carts.clear(customerId);
     return get(customerId);
+  }
+
+  @Override
+  public void clearIfUnchanged(UUID customerId, UUID revision) {
+    carts.deleteIfUnchanged(customerId, revision);
   }
 
   public CartView applyPromotion(UUID customerId, String code) {

@@ -1,0 +1,481 @@
+package com.atlascommerce.orders.internal.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+
+import com.atlascommerce.TestcontainersConfiguration;
+import com.atlascommerce.cart.ShoppingCarts;
+import com.atlascommerce.inventory.StockReservations;
+import com.atlascommerce.orders.internal.domain.Address;
+import com.atlascommerce.orders.internal.domain.OrderState;
+import com.atlascommerce.orders.internal.persistence.OrderRepository;
+import com.atlascommerce.platform.AuditLog;
+import com.atlascommerce.platform.Money;
+import com.jayway.jsonpath.JsonPath;
+import java.io.UnsupportedEncodingException;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.Test;
+import org.mockito.AdditionalAnswers;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.springframework.transaction.support.TransactionTemplate;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+class OrderApiTests {
+
+  @Autowired private MockMvcTester mvc;
+  @Autowired private JdbcClient jdbc;
+  @Autowired private OrderJobs jobs;
+  @Autowired private OrderRepository orders;
+  @Autowired private OrderQueries queries;
+  @Autowired private ShoppingCarts carts;
+  @Autowired private StockReservations stock;
+  @Autowired private AuditLog audit;
+  @Autowired private TransactionTemplate transaction;
+
+  private final UUID customer = UUID.randomUUID();
+  private final UUID key = UUID.randomUUID();
+  private final String sku = "SKU-" + unique();
+
+  @Test
+  void ordersTheCart() {
+    fillCart(5, 2);
+
+    var placed = place(key, "49.19");
+
+    assertThat(placed).hasStatus(HttpStatus.CREATED);
+    String id = read(placed, "$.id");
+    assertThat(placed).hasHeader(HttpHeaders.LOCATION, "/api/v1/orders/" + id);
+    assertThat(this.<String>read(placed, "$.state")).isEqualTo("INVENTORY_RESERVED");
+    assertThat(this.<String>read(placed, "$.reservedUntil")).isNotNull();
+    assertThat(this.<Integer>read(placed, "$.items[0].quantity")).isEqualTo(2);
+    assertThat(this.<Double>read(placed, "$.items[0].lineTotal.amount")).isEqualTo(40.0);
+    assertThat(this.<Double>read(placed, "$.totals.tax.amount")).isEqualTo(3.2);
+    assertThat(this.<Double>read(placed, "$.totals.total.amount")).isEqualTo(49.19);
+    assertThat(this.<String>read(placed, "$.shippingAddress.city")).isEqualTo("Austin");
+    assertThat(states(placed)).containsExactly("CREATED", "INVENTORY_RESERVED");
+    assertThat(reservedUnits()).isEqualTo(2);
+    assertThat(cartSize()).isZero();
+  }
+
+  @Test
+  void anOrderNeverChangesWhenTheCatalogDoes() {
+    fillCart(5, 2);
+    String id = read(place(key, "49.19"), "$.id");
+
+    jdbc.sql("UPDATE catalog.product SET price_amount = 99, name = 'New' WHERE sku = ?")
+        .param(sku)
+        .update();
+
+    var order = send(HttpMethod.GET, "/orders/" + id, "");
+    assertThat(this.<Double>read(order, "$.items[0].unitPrice.amount")).isEqualTo(20.0);
+    assertThat(this.<String>read(order, "$.items[0].name")).isEqualTo("Shirt");
+    assertThat(this.<Double>read(order, "$.totals.total.amount")).isEqualTo(49.19);
+  }
+
+  @Test
+  void repeatingARequestCreatesOnlyOneOrder() throws Exception {
+    fillCart(50, 2);
+
+    var results = tenAtTheSameTime(() -> place(key, "49.19"));
+    results.add(place(key, "49.19"));
+
+    assertThat(results).allMatch(result -> result.getResponse().getStatus() == 201);
+    assertThat(results.stream().map(result -> this.<String>read(result, "$.id")).distinct())
+        .hasSize(1);
+    assertThat(orderCount()).isEqualTo(1);
+    assertThat(reservedUnits()).isEqualTo(2);
+  }
+
+  @Test
+  void twoTabsCannotOrderTheSameCart() throws Exception {
+    fillCart(50, 2);
+
+    var results = tenAtTheSameTime(() -> place(UUID.randomUUID(), "49.19"));
+
+    assertThat(results.stream().map(result -> result.getResponse().getStatus()))
+        .containsOnlyOnce(201)
+        .containsOnly(201, 409);
+    assertThat(reservedUnits()).isEqualTo(2);
+  }
+
+  @Test
+  void aKeyCannotBeUsedForAnotherOrder() {
+    fillCart(5, 2);
+    place(key, "49.19");
+    fillCart(5, 1);
+
+    assertThat(place(key, "27.59")).hasStatus(HttpStatus.CONFLICT);
+    assertThat(orderCount()).isEqualTo(1);
+  }
+
+  @Test
+  void rejectsATotalTheCustomerDidNotSee() {
+    fillCart(5, 2);
+
+    var changed = place(key, "40.00");
+
+    assertThat(changed).hasStatus(HttpStatus.CONFLICT);
+    assertThat(this.<Double>read(changed, "$.currentTotal.amount")).isEqualTo(49.19);
+    assertThat(orderCount()).isZero();
+    assertThat(cartSize()).isEqualTo(1);
+  }
+
+  @Test
+  void withoutEnoughStockTheOrderIsRejectedAndTheCartIsKept() {
+    fillCart(1, 2);
+
+    var rejected = place(key, "49.19");
+    assertThat(this.<String>read(rejected, "$.state")).isEqualTo("REJECTED");
+    assertThat(reservedUnits()).isZero();
+    assertThat(cartSize()).isEqualTo(1);
+    assertThat(cancel(read(rejected, "$.id"))).hasStatus(HttpStatus.CONFLICT);
+
+    receiveStock(5);
+    assertThat(this.<String>read(place(key, "49.19"), "$.state")).isEqualTo("REJECTED");
+    assertThat(this.<String>read(place(UUID.randomUUID(), "49.19"), "$.state"))
+        .isEqualTo("INVENTORY_RESERVED");
+  }
+
+  @Test
+  void refusesCartsAndAddressesThatCannotBeOrdered() {
+    assertThat(place(key, "0.00")).hasStatus(HttpStatus.CONFLICT);
+    fillCart(5, 2);
+    assertThat(send(HttpMethod.POST, "/orders", body("49.19").replace("\"US\"", "\"usa\"")))
+        .hasStatus(HttpStatus.BAD_REQUEST);
+    assertThat(send(HttpMethod.POST, "/orders", body("49.19").replace("Austin", " ")))
+        .hasStatus(HttpStatus.BAD_REQUEST);
+
+    jdbc.sql("UPDATE catalog.product SET active = false WHERE sku = ?").param(sku).update();
+    assertThat(place(key, "49.19")).hasStatus(HttpStatus.CONFLICT);
+    assertThat(orderCount()).isZero();
+  }
+
+  @Test
+  void customersNeverReachOrdersOfOthers() {
+    fillCart(5, 2);
+    String id = read(place(key, "49.19"), "$.id");
+    UUID stranger = UUID.randomUUID();
+
+    assertThat(send(stranger, HttpMethod.GET, "/orders/" + id, "")).hasStatus(HttpStatus.NOT_FOUND);
+    assertThat(send(stranger, HttpMethod.POST, "/orders/" + id + "/cancel", ""))
+        .hasStatus(HttpStatus.NOT_FOUND);
+    assertThat(this.<Integer>read(send(stranger, HttpMethod.GET, "/orders", ""), "$.totalItems"))
+        .isZero();
+    assertThat(state(id)).isEqualTo("INVENTORY_RESERVED");
+  }
+
+  @Test
+  void listsTheNewestOrdersFirst() {
+    fillCart(5, 2);
+    String first = read(place(UUID.randomUUID(), "49.19"), "$.id");
+    fillCart(5, 1);
+    String second = read(place(UUID.randomUUID(), "27.59"), "$.id");
+
+    var all = send(HttpMethod.GET, "/orders", "");
+    assertThat(this.<List<String>>read(all, "$.items[*].id")).containsExactly(second, first);
+    var lastPage = send(HttpMethod.GET, "/orders?size=1&page=1", "");
+    assertThat(this.<List<String>>read(lastPage, "$.items[*].id")).containsExactly(first);
+    assertThat(send(HttpMethod.GET, "/orders?size=101", "")).hasStatus(HttpStatus.BAD_REQUEST);
+  }
+
+  @Test
+  void cancellingGivesTheStockBackOnce() throws Exception {
+    fillCart(5, 2);
+    String id = read(place(key, "49.19"), "$.id");
+
+    var results = tenAtTheSameTime(() -> cancel(id));
+
+    assertThat(results).allMatch(result -> result.getResponse().getStatus() == 200);
+    assertThat(states(cancel(id)))
+        .containsExactly("CREATED", "INVENTORY_RESERVED", "CANCELLING", "CANCELLED");
+    assertThat(reservedUnits()).isZero();
+  }
+
+  @Test
+  void orderManagersSeeAndCancelEveryOrder() {
+    fillCart(5, 2);
+    String id = read(place(key, "49.19"), "$.id");
+
+    var reserved = manage(HttpMethod.GET, "/managed-orders?state=INVENTORY_RESERVED&size=1", "");
+    assertThat(this.<String>read(reserved, "$.items[0].id")).isEqualTo(id);
+    var cancelled =
+        manage(
+            HttpMethod.POST,
+            "/managed-orders/" + id + "/cancel",
+            "{\"reason\": \"Looks like fraud\"}");
+
+    assertThat(this.<String>read(cancelled, "$.state")).isEqualTo("CANCELLED");
+    assertThat(send(HttpMethod.GET, "/orders/" + id, "")).bodyText().doesNotContain("fraud");
+    assertThat(audit.find(null, id, Long.MAX_VALUE))
+        .singleElement()
+        .satisfies(entry -> assertThat(entry.details()).isEqualTo("Looks like fraud"));
+  }
+
+  @Test
+  void anUnpaidOrderIsCancelledWhenItsTimeIsOver() {
+    fillCart(5, 2);
+    String id = read(place(key, "49.19"), "$.id");
+    jobs.finishOrders();
+    assertThat(state(id)).isEqualTo("INVENTORY_RESERVED");
+
+    update(id, "reserved_until = now() - interval '1 second'");
+    jobs.finishOrders();
+
+    assertThat(state(id)).isEqualTo("CANCELLED");
+    assertThat(reservedUnits()).isZero();
+  }
+
+  @Test
+  void continuesAfterACrashThatHappenedBeforeTheResultWasSaved() {
+    fillCart(5, 2);
+    String id = read(place(key, "49.19"), "$.id");
+    update(id, "state = 'CREATED', reservation_id = NULL, reserved_until = NULL");
+    jobs.finishOrders();
+    assertThat(state(id)).as("too young to be stuck").isEqualTo("CREATED");
+
+    update(id, "updated_at = now() - interval '2 minutes'");
+    jobs.finishOrders();
+
+    assertThat(state(id)).isEqualTo("INVENTORY_RESERVED");
+    assertThat(reservedUnits()).isEqualTo(2);
+  }
+
+  @Test
+  void aFailedCancellationIsFinishedLater() {
+    fillCart(5, 2);
+    String id = read(place(key, "49.19"), "$.id");
+    String reservation =
+        jdbc.sql("SELECT reservation_id::text FROM orders.customer_order WHERE id = ?::uuid")
+            .param(id)
+            .query(String.class)
+            .single();
+    // Makes the call to inventory fail.
+    update(id, "reservation_id = gen_random_uuid()");
+
+    var cancelled = cancel(id);
+    assertThat(cancelled).hasStatusOk();
+    assertThat(this.<String>read(cancelled, "$.state")).isEqualTo("CANCELLING");
+
+    update(
+        id,
+        "updated_at = now() - interval '2 minutes', reservation_id = '" + reservation + "'::uuid");
+    jobs.finishOrders();
+    assertThat(state(id)).isEqualTo("CANCELLED");
+    assertThat(reservedUnits()).isZero();
+  }
+
+  @Test
+  void cancellingWhileStockIsBeingReservedLeavesNothingReserved() {
+    fillCart(5, 2);
+    var slowStock = mock(StockReservations.class, AdditionalAnswers.delegatesTo(stock));
+    var process = new OrderProcess(orders, queries, carts, slowStock, audit, transaction);
+    doAnswer(
+            call -> {
+              UUID id = call.getArgument(0);
+              cancel(id.toString());
+              return stock.reserve(id, call.getArgument(1));
+            })
+        .when(slowStock)
+        .reserve(any(), any());
+
+    var order =
+        process.place(
+            new PlaceOrder(
+                customer,
+                key,
+                new Address("Ana Diaz", "1 Main St", null, "Austin", "TX", "78701", "US"),
+                Money.usd(new BigDecimal("49.19"))));
+
+    assertThat(order.state()).isEqualTo(OrderState.CANCELLED);
+    assertThat(reservedUnits()).isZero();
+  }
+
+  @Test
+  void aCartThatWasChangedAfterOrderingIsKept() {
+    fillCart(5, 2);
+    UUID ordered = carts.get(customer).revision();
+    setQuantity(3);
+
+    carts.clearIfUnchanged(customer, ordered);
+    assertThat(cartSize()).isEqualTo(1);
+
+    carts.clearIfUnchanged(customer, carts.get(customer).revision());
+    assertThat(cartSize()).isZero();
+  }
+
+  /** Creates the product on the first call. It costs 20 USD. */
+  private void fillCart(int unitsInStock, int quantity) {
+    if (jdbc.sql("SELECT count(*) FROM catalog.product WHERE sku = ?")
+            .param(sku)
+            .query(Integer.class)
+            .single()
+        == 0) {
+      String category =
+          read(
+              manage(HttpMethod.POST, "/categories", "{\"name\": \"C-%s\"}".formatted(unique())),
+              "$.id");
+      manage(
+          HttpMethod.POST,
+          "/products",
+          """
+          {"sku": "%s", "name": "Shirt", "description": "", "price": 20, "categoryId": "%s"}
+          """
+              .formatted(sku, category));
+    }
+    receiveStock(unitsInStock);
+    setQuantity(quantity);
+  }
+
+  private void receiveStock(int quantity) {
+    String warehouse =
+        read(
+            manage(
+                HttpMethod.POST,
+                "/warehouses",
+                "{\"code\": \"W-%s\", \"name\": \"Warehouse\"}".formatted(unique())),
+            "$.id");
+    manage(
+        HttpMethod.POST,
+        "/stock/receipts",
+        """
+        {"warehouseId": "%s", "sku": "%s", "quantity": %d, "reason": "Test"}
+        """
+            .formatted(warehouse, sku, quantity));
+  }
+
+  private void setQuantity(int quantity) {
+    assertThat(send(HttpMethod.PUT, "/cart/items/" + sku, "{\"quantity\": %d}".formatted(quantity)))
+        .hasStatusOk();
+  }
+
+  private MvcTestResult place(UUID idempotencyKey, String expectedTotal) {
+    return mvc.post()
+        .uri("/api/v1/orders")
+        .with(user(customer.toString()).authorities(new SimpleGrantedAuthority("orders:place")))
+        .header("Idempotency-Key", idempotencyKey)
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(body(expectedTotal))
+        .exchange();
+  }
+
+  private static String body(String expectedTotal) {
+    return """
+    {"shippingAddress": {"recipient": "Ana Diaz", "line1": "1 Main St", "city": "Austin",
+     "region": "TX", "postalCode": "78701", "country": "US"}, "expectedTotal": %s}
+    """
+        .formatted(expectedTotal);
+  }
+
+  private MvcTestResult cancel(String id) {
+    return send(HttpMethod.POST, "/orders/" + id + "/cancel", "");
+  }
+
+  private MvcTestResult send(HttpMethod method, String path, String body) {
+    return send(customer, method, path, body);
+  }
+
+  private MvcTestResult send(UUID customer, HttpMethod method, String path, String body) {
+    return exchange(customer.toString(), List.of("orders:place"), method, path, body);
+  }
+
+  private MvcTestResult manage(HttpMethod method, String path, String body) {
+    var permissions = List.of("catalog:manage", "stock:manage", "orders:manage");
+    return exchange("manager", permissions, method, path, body);
+  }
+
+  private MvcTestResult exchange(
+      String user, List<String> permissions, HttpMethod method, String path, String body) {
+    return mvc.method(method)
+        .uri("/api/v1" + path)
+        .with(
+            user(user).authorities(permissions.stream().map(SimpleGrantedAuthority::new).toList()))
+        .header("Idempotency-Key", UUID.randomUUID())
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(body)
+        .exchange();
+  }
+
+  /** Starts ten requests at the same moment, each in its own thread. */
+  private static List<MvcTestResult> tenAtTheSameTime(Supplier<MvcTestResult> request)
+      throws Exception {
+    var ready = new CyclicBarrier(10);
+    var tasks = new ArrayList<Callable<MvcTestResult>>();
+    for (int i = 0; i < 10; i++) {
+      tasks.add(() -> {
+        ready.await();
+        return request.get();
+      });
+    }
+    try (var executor = Executors.newFixedThreadPool(10)) {
+      var results = new ArrayList<MvcTestResult>();
+      for (var future : executor.invokeAll(tasks)) {
+        results.add(future.get());
+      }
+      return results;
+    }
+  }
+
+  private void update(String id, String changes) {
+    jdbc.sql("UPDATE orders.customer_order SET " + changes + " WHERE id = ?::uuid")
+        .param(id)
+        .update();
+  }
+
+  private String state(String id) {
+    return read(send(HttpMethod.GET, "/orders/" + id, ""), "$.state");
+  }
+
+  private List<String> states(MvcTestResult order) {
+    return read(order, "$.history[*].state");
+  }
+
+  private int cartSize() {
+    return this.<Integer>read(send(HttpMethod.GET, "/cart", ""), "$.items.length()");
+  }
+
+  private int orderCount() {
+    return this.<Integer>read(send(HttpMethod.GET, "/orders", ""), "$.totalItems");
+  }
+
+  private int reservedUnits() {
+    return jdbc.sql("SELECT sum(reserved) FROM inventory.stock_item WHERE sku = ?")
+        .param(sku)
+        .query(Integer.class)
+        .single();
+  }
+
+  private static String unique() {
+    return UUID.randomUUID().toString().substring(0, 13).toUpperCase();
+  }
+
+  private <T> T read(MvcTestResult result, String path) {
+    try {
+      return JsonPath.read(result.getResponse().getContentAsString(), path);
+    } catch (UnsupportedEncodingException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+}

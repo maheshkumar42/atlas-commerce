@@ -25,6 +25,7 @@ BR numbers refer to `prd.md`.
 - **Same key, same request:** return the existing order (BR-04).
 - **Same key, different request:** reject the request.
 - **Total has changed:** reject the request and return the new total.
+- **Cart was already ordered in another window:** reject the request.
 
 **Failure scenarios**
 
