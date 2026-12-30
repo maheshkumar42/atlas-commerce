@@ -1,0 +1,88 @@
+package com.atlascommerce.platform;
+
+import jakarta.servlet.DispatcherType;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.web.servlet.HandlerExceptionResolver;
+
+/**
+ * Checks access tokens on every request.
+ *
+ * <p>There are two layers: the rules here require a token for everything that is not listed, and
+ * {@code @PreAuthorize} on each endpoint checks the permission.
+ */
+@Configuration(proxyBeanMethods = false)
+@EnableMethodSecurity
+class SecurityConfiguration {
+
+  @Bean
+  SecurityFilterChain apiSecurity(
+      HttpSecurity http, @Qualifier("handlerExceptionResolver") HandlerExceptionResolver errors) {
+    return http.authorizeHttpRequests(requests ->
+            requests
+                .dispatcherTypeMatchers(DispatcherType.ERROR)
+                .permitAll()
+                .requestMatchers("/actuator/health/**", "/api/v1/auth/**")
+                .permitAll()
+                // For other services: the public key, and how they get their own tokens.
+                .requestMatchers("/.well-known/jwks.json", "/internal/v1/service-tokens")
+                .permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/v1/products/**", "/api/v1/categories/**")
+                .permitAll()
+                // Switched off in production.
+                .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**")
+                .permitAll()
+                .anyRequest()
+                .authenticated())
+        .oauth2ResourceServer(server ->
+            server
+                .jwt(jwt -> jwt.jwtAuthenticationConverter(permissions()))
+                .authenticationEntryPoint(
+                    (request, response, e) -> errors.resolveException(request, response, null, e)))
+        .exceptionHandling(handling ->
+            handling.accessDeniedHandler(
+                (request, response, e) -> errors.resolveException(request, response, null, e)))
+        // Browsers never send our tokens automatically, so forged requests are not possible.
+        .csrf(AbstractHttpConfigurer::disable)
+        .sessionManagement(
+            session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        .build();
+  }
+
+  /**
+   * Checks tokens with the public key of the core. It is loaded with the first token, and again
+   * when a token has an unknown key. The core has its own decoder.
+   */
+  @Bean
+  @ConditionalOnProperty("atlas.security.key-url")
+  JwtDecoder remoteKeyDecoder(@Value("${atlas.security.key-url}") String keyUrl) {
+    var decoder =
+        NimbusJwtDecoder.withJwkSetUri(keyUrl).jwsAlgorithm(SignatureAlgorithm.RS256).build();
+    decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer("atlas-commerce"));
+    return decoder;
+  }
+
+  private static JwtAuthenticationConverter permissions() {
+    var authorities = new JwtGrantedAuthoritiesConverter();
+    authorities.setAuthoritiesClaimName("permissions");
+    authorities.setAuthorityPrefix("");
+    var converter = new JwtAuthenticationConverter();
+    converter.setJwtGrantedAuthoritiesConverter(authorities);
+    return converter;
+  }
+}

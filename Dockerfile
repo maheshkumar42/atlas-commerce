@@ -1,11 +1,15 @@
+# Builds one service: docker build --build-arg SERVICE=core .
 FROM eclipse-temurin:25-jdk AS build
+ARG SERVICE
 WORKDIR /build
 COPY .mvn .mvn
 COPY mvnw pom.xml ./
-RUN ./mvnw -B -q dependency:go-offline
-COPY src src
-RUN ./mvnw -B -q package -DskipTests \
-    && java -Djarmode=tools -jar target/atlas-commerce-*.jar extract --layers --destination extracted --application-filename app.jar
+COPY platform platform
+COPY test-support test-support
+COPY core core
+COPY notification-service notification-service
+RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -q -pl "$SERVICE" -am package -DskipTests \
+    && java -Djarmode=tools -jar "$SERVICE"/target/atlas-*.jar extract --layers --destination extracted --application-filename app.jar
 
 FROM eclipse-temurin:25-jre
 WORKDIR /app

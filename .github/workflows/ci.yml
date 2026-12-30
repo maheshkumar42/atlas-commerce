@@ -21,5 +21,8 @@ jobs:
           cache: maven
       - name: Check formatting, build and test
         run: ./mvnw -B verify
-      - name: Build container image
-        run: docker build -t atlas-commerce .
+      - name: Build container images
+        run: |
+          for service in core notification-service; do
+            docker build --build-arg SERVICE=$service -t atlas-$service .
+          done

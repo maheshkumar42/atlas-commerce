@@ -303,6 +303,9 @@ The database rejects a parcel that left without a tracking number.
 
 ## notifications
 
+These tables are in their own database, `notifications`. Only the notification service can read
+it. It also has its own `platform` tables.
+
 ```mermaid
 erDiagram
     NOTIFICATION {
@@ -322,12 +325,12 @@ erDiagram
         uuid order_id PK
         uuid customer_id "belongs to identity"
     }
-    SETTINGS {
-        timestamptz sending_since "older events cause no emails"
-    }
 ```
 
 There is no email address here. We look it up when we send.
+
+The schema `notifications` in the database of the core is the old copy. Nothing uses it any more,
+and a later version deletes it.
 
 ## payments
 

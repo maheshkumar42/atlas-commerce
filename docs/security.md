@@ -16,6 +16,10 @@ with `@PreAuthorize`, and a test fails if one does not.
 
 ## Tokens
 
+The core signs access tokens with a private key (RS256). Other services check them with the public
+key from `/.well-known/jwks.json`, and cannot create any. Services have their own tokens, with
+[only the permissions they need](services.md).
+
 | Token | Lifetime | Purpose |
 |---|---|---|
 | Access token | 10 minutes | Sent with every request |
@@ -29,7 +33,7 @@ probably stolen.
 - Changing a password needs the current one. Resetting it needs a code from an
   email, which works once, for 30 minutes.
 - Both end every login of the user and send a warning email.
-- Emails about orders are stored without the address. Order managers can see that an email was
+- Emails about orders are stored in the notification service, without the address. Order managers can see that an email was
   sent, but not to which address.
 - Asking for a code gives the same answer whether or not the account exists.
 

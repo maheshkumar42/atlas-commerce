@@ -2,13 +2,14 @@
 
 ## Overview
 
-Atlas starts as a modular monolith: one application with strict internal
-boundaries, which publishes events to Kafka. Later, modules become services.
+Atlas started as a modular monolith: one application with strict internal
+boundaries, which publishes events to Kafka. Modules now become [services](services.md),
+one at a time. The core contains all that have not left yet:
 
 ```mermaid
 flowchart LR
     client[API client] --> app
-    subgraph app[Atlas application]
+    subgraph app[Core]
         api[REST controllers] --> modules[Business modules]
     end
     modules --> db[(PostgreSQL<br/>one schema per module)]
@@ -41,6 +42,7 @@ com.atlascommerce
 | The caller needs an answer now                | Call the module's public interface       |
 | Something happened that others may care about | Publish an event, see [events](events.md) |
 | Calling the payment provider                  | HTTP with a timeout and an operation key |
+| Another service needs an answer now           | Internal API, see [services](services.md) |
 
 ## Transactions
 

@@ -151,8 +151,8 @@ and link to its replacement.
 - **Alternatives:** Server sessions; long-lived tokens; an external identity
   provider such as Keycloak.
 - **Consequences:** Most requests need no lookup, and stolen refresh tokens are
-  detected. Removing access can take up to 10 minutes. When other services must
-  check tokens (Phase 11), we will switch to a public and private key pair.
+  detected. Removing access can take up to 10 minutes. ADR-040 replaced HS256 with
+  a public and a private key.
 
 ## ADR-014: Check permissions, not roles
 
@@ -432,3 +432,52 @@ and link to its replacement.
 - **Alternatives:** An event for every stock change, which doubles the writes of the busiest
   table for a report; reading the real table, which competes with orders.
 - **Consequences:** The reports are up to 5 minutes old. `GET /api/v1/stock/{sku}` is always exact.
+
+## ADR-037: Notifications leave the core first
+
+- **Status:** Accepted
+- **Context:** We want to split the monolith without a big rewrite. The first service also has to
+  teach us how to do it.
+- **Decision:** Start with notifications. No module depends on it, so nothing breaks if we make a
+  mistake. It also has a real reason: it waits for a slow mail server.
+  [Services](services.md) lists the order of the others.
+- **Alternatives:** Starting with inventory, which would give the most, but every order needs it;
+  staying with one application, which is enough for a small shop, but does not show how to grow.
+- **Consequences:** Two programs to run and watch. Emails need the core to be up.
+
+## ADR-038: Services share technical code and examples, but no business classes
+
+- **Status:** Accepted
+- **Context:** If two services share the class of an event, a change forces both to be deployed
+  together.
+- **Decision:** All services are in one repository and use the library `platform` for security,
+  errors, events and the audit log. Each service declares only the fields it needs. The examples
+  in `contracts` are tested on both sides.
+- **Alternatives:** A shared library with all events; Pact or Spring Cloud Contract, which need a
+  server or plugins for what a few JSON files can do here.
+- **Consequences:** A change in `platform` reaches every service with its next build. Some small
+  classes exist twice.
+
+## ADR-039: One database and one user for each service
+
+- **Status:** Accepted
+- **Context:** Services that read each other's tables cannot change them.
+- **Decision:** Each service has its own database and user on the same PostgreSQL server, and
+  cannot connect to the others. `scripts/create-databases.sh` creates them.
+- **Alternatives:** One server for each service, which costs more and can come later without a
+  change in the code; one schema for each service, where a wrong permission is easily missed.
+- **Consequences:** If the server fails, all services fail. Data that moves needs a script, such as
+  `scripts/move-notifications.sh`. The consumer kept its name, so Kafka continued exactly where the
+  old version had stopped.
+
+## ADR-040: The core signs tokens with a private key
+
+- **Status:** Accepted
+- **Context:** With HS256, everyone who can check a token can also create one. With several
+  services, one stolen secret would open everything.
+- **Decision:** The core signs with a private RSA key (RS256) and publishes the public key. Each
+  service has a secret of its own, which it exchanges for a token with only its permissions.
+- **Alternatives:** Keycloak, which brings user management that we already have; mutual TLS,
+  which needs certificates for every service.
+- **Consequences:** Changing the key ends all access tokens. Clients get a new one with their
+  refresh token, so nobody has to sign in again.

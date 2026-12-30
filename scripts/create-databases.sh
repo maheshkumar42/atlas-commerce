@@ -1,0 +1,25 @@
+#!/bin/bash
+# Creates a database and a user for each service. It is safe to run again.
+#
+# A new PostgreSQL container runs it by itself. If yours already exists, run it once:
+#   docker compose exec postgres bash /docker-entrypoint-initdb.d/create-databases.sh
+set -euo pipefail
+
+admin() {
+  psql -v ON_ERROR_STOP=1 -qtA -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"
+}
+
+for service in notifications; do
+  if [ -z "$(admin -c "SELECT 1 FROM pg_roles WHERE rolname = '$service'")" ]; then
+    # Locally, all services share one password. Elsewhere, give each its own.
+    admin -v password="$POSTGRES_PASSWORD" <<<"CREATE ROLE $service LOGIN PASSWORD :'password';"
+  fi
+  if [ -z "$(admin -c "SELECT 1 FROM pg_database WHERE datname = '$service'")" ]; then
+    admin -c "CREATE DATABASE $service OWNER $service"
+  fi
+  admin -c "REVOKE CONNECT ON DATABASE $service FROM PUBLIC"
+done
+
+# No service may look into the database of the core.
+admin -c "REVOKE CONNECT ON DATABASE \"$POSTGRES_DB\" FROM PUBLIC"
+echo "The databases are ready."

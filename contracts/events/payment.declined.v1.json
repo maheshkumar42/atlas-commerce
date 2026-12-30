@@ -1,0 +1,10 @@
+{
+  "topic": "atlas.payments",
+  "content": {
+    "orderId": "00000000-0000-0000-0000-000000000001",
+    "amount": {
+      "amount": 49.10,
+      "currency": "USD"
+    }
+  }
+}

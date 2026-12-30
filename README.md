@@ -11,6 +11,9 @@ payments publish events to Kafka, and the reports are built from them. Warehouse
 pick, pack and ship orders. Customers follow their parcels and get an email about every
 important step.
 
+Atlas started as one application, and becomes a set of [services](docs/services.md) step by step.
+The first one sends the emails.
+
 ## Technology
 
 Java 25, Spring Boot 4, Spring Modulith, PostgreSQL, Redis, Kafka, Flyway,
@@ -24,14 +27,22 @@ You need Java 25 and Docker.
 cp .env.example .env
 ```
 
-Fill in `JWT_SECRET` and the administrator settings in `.env`, and then run:
+Fill in the keys and the administrator settings in `.env`, as described there. Then start the
+databases and the core:
 
 ```bash
 docker compose up -d --wait
-./mvnw spring-boot:run
+./mvnw -pl core -am spring-boot:run
 ```
 
-Then open http://localhost:8080/swagger-ui.html. Emails are not really sent. Read
+Start the notification service in a second terminal:
+
+```bash
+./mvnw -pl notification-service -am spring-boot:run
+```
+
+Then open http://localhost:8080/swagger-ui.html for the core, and
+http://localhost:8081/swagger-ui.html for the notification service. Emails are not really sent. Read
 them at http://localhost:8025.
 
 Payments go to a simulated payment company, which also runs in Docker. The payment
@@ -55,7 +66,7 @@ Watch the events of orders arrive:
 docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:19092 --topic atlas.orders --from-beginning --formatter-property print.headers=true
 ```
 
-To run the application in a container instead:
+To run everything in containers instead:
 
 ```bash
 docker compose --profile app up -d --build
@@ -74,6 +85,7 @@ docker compose --profile app up -d --build
 - [State machines](docs/state-machines.md)
 - [Domain model](docs/domain-model.md)
 - [Architecture](docs/architecture.md)
+- [Services](docs/services.md)
 - [Order process](docs/order-process.md)
 - [Events](docs/events.md)
 - [Emails and reports](docs/emails-and-reports.md)

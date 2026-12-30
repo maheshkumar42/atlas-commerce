@@ -1,0 +1,69 @@
+spring:
+  application:
+    name: atlas-core
+  config:
+    import: classpath:atlas-platform.yaml
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/atlas}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      connect-timeout: 500ms
+      timeout: 250ms
+  cache:
+    type: redis
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      # Without these limits, a broken mail server would block a thread forever.
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+  task:
+    execution:
+      pool:
+        queue-capacity: 1000
+      shutdown:
+        # Lets waiting emails go out before the application stops.
+        await-termination: true
+        await-termination-period: 20s
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+
+atlas:
+  security:
+    # Signs access tokens. Anyone who has it can pretend to be any user, so only the core has it.
+    token-private-key: ${JWT_PRIVATE_KEY}
+    # Creates the first administrator at startup, if both are set.
+    admin-email: ${ADMIN_EMAIL:}
+    admin-password: ${ADMIN_PASSWORD:}
+    # Other services sign in with these. A service without a secret cannot sign in.
+    service-secrets:
+      notification-service: ${NOTIFICATION_SERVICE_SECRET:}
+  pricing:
+    tax-percent: 8
+    shipping-fee: 5.99
+    free-shipping-from: 50
+  orders:
+    # An order that is not confirmed after this time is cancelled, for example because the
+    # payment provider did not answer.
+    finish-within: 24h
+  payment-provider:
+    url: ${PAYMENT_PROVIDER_URL:http://localhost:8090}
+    # After this time, the result of a request is unknown, and we ask again later.
+    timeout: 3s
+  rate-limit:
+    # For each IP address.
+    requests-per-minute: 300
+    auth-requests-per-minute: 20
+  mail:
+    sender: ${MAIL_SENDER:no-reply@atlas.example}

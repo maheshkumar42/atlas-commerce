@@ -1,0 +1,38 @@
+server:
+  port: ${NOTIFICATION_SERVICE_PORT:8081}
+
+spring:
+  application:
+    name: atlas-notification-service
+  config:
+    import: classpath:atlas-platform.yaml
+  datasource:
+    # Its own database and user. It cannot see the data of other services.
+    url: ${NOTIFICATION_DB_URL:jdbc:postgresql://localhost:5432/notifications}
+    username: notifications
+    password: ${DB_PASSWORD}
+  flyway:
+    # The platform uses the versions below 100.
+    locations: classpath:db/platform,classpath:db/migration
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      # Without these limits, a broken mail server would block a thread forever.
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+
+atlas:
+  security:
+    # The public key can check access tokens, but not create them.
+    key-url: ${atlas.core.url}/.well-known/jwks.json
+  core:
+    url: ${CORE_URL:http://localhost:8080}
+    service: notification-service
+    secret: ${NOTIFICATION_SERVICE_SECRET}
+    timeout: 3s
+  mail:
+    sender: ${MAIL_SENDER:no-reply@atlas.example}

@@ -1,0 +1,22 @@
+{
+  "topic": "atlas.orders",
+  "content": {
+    "orderId": "00000000-0000-0000-0000-000000000001",
+    "customerId": "00000000-0000-0000-0000-000000000002",
+    "lines": [
+      {
+        "sku": "SKU-1",
+        "name": "Shirt",
+        "quantity": 2,
+        "unitPrice": {
+          "amount": 49.10,
+          "currency": "USD"
+        }
+      }
+    ],
+    "total": {
+      "amount": 49.10,
+      "currency": "USD"
+    }
+  }
+}

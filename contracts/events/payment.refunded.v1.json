@@ -1,0 +1,11 @@
+{
+  "topic": "atlas.payments",
+  "content": {
+    "orderId": "00000000-0000-0000-0000-000000000001",
+    "refundId": "00000000-0000-0000-0000-000000000002",
+    "amount": {
+      "amount": 49.10,
+      "currency": "USD"
+    }
+  }
+}

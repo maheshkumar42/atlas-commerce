@@ -14,21 +14,22 @@ Both follow the orders from a distance. If they fail, customers can still buy.
 | `shipment.delivery-failed.v1` | We could not deliver your order |
 | `payment.refunded.v1` | We sent you a refund |
 
-The `notifications` module saves an email for each event, and a job sends it a few seconds later.
+The notification service saves an email for each event, and a job sends it a few seconds later. It
+asks the core for the email address and the tracking number just before that.
 
 | Problem | What happens |
 |---|---|
 | The event arrives twice | Its ID is the key of the email, so there is only one |
-| The mail server is down | We try again after a minute, and then less and less often |
+| The mail server or the core is down | We try again after a minute, and then less and less often |
 | It is down for more than 24 hours | We give up on that email. A manager can still send it again |
 | Several servers run the job | Each email is locked by one of them, and the others skip it |
 | The server crashes while sending | The email is sent again, maybe for the second time |
 | An email waits for over an hour | The log has an error every 5 minutes |
 
-Emails about the same order go out in the order in which their events arrived. Events from before the module existed
-cause no emails.
+Emails about the same order go out in the order in which their events arrived. Events that
+are older than 24 hours cause no emails, for example when the service reads all events again.
 
-Order managers use these endpoints:
+Order managers use these endpoints of the notification service:
 
 | Endpoint | Purpose |
 |---|---|

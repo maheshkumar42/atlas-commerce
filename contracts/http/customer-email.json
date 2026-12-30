@@ -1,0 +1,8 @@
+{
+  "method": "GET",
+  "path": "/internal/v1/customers/{id}/email",
+  "permission": "customers:read",
+  "answer": {
+    "email": "ana@example.com"
+  }
+}

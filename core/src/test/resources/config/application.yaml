@@ -1,0 +1,12 @@
+# Only for automated tests. These values protect nothing real.
+atlas:
+  security:
+    admin-email: admin@example.com
+    admin-password: test-only-password
+    service-secrets:
+      notification-service: test-only-secret
+  jobs:
+    enabled: false
+  rate-limit:
+    requests-per-minute: 1000000
+    auth-requests-per-minute: 1000000

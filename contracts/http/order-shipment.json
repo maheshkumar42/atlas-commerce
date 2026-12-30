@@ -1,0 +1,17 @@
+{
+  "method": "GET",
+  "path": "/internal/v1/orders/{id}/shipment",
+  "permission": "shipments:track",
+  "answer": {
+    "state": "DELIVERY_FAILED",
+    "carrier": "DHL",
+    "trackingNumber": "TRACK-1",
+    "updates": [
+      {
+        "state": "DELIVERY_FAILED",
+        "note": "Nobody was home.",
+        "happenedAt": "2026-12-01T10:00:00Z"
+      }
+    ]
+  }
+}

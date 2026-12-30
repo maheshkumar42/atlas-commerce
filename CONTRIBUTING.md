@@ -3,6 +3,8 @@
 - **Formatting:** run `./mvnw spotless:apply` before committing.
 - **Modules:** put public types in the module's root package and everything else
   under `internal`. Add a dependency only if the context map allows it.
+- **Services:** a service never uses the classes or the database of another one. Describe what
+  they send to each other in `contracts`, and test it on both sides.
 - **Database:** never edit a migration that has been pushed. Add a new one.
 - **Errors:** return problem details. Never expose internal messages.
 - **Logs:** never log passwords, tokens, payment data or personal data.

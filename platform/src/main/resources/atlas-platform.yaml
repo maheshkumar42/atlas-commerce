@@ -1,0 +1,62 @@
+# Settings that are the same in every service.
+spring:
+  config:
+    # The second one works if a service starts in its own folder.
+    import: 'optional:file:.env[.properties],optional:file:../.env[.properties]'
+  datasource:
+    hikari:
+      maximum-pool-size: 10
+      # Fail quickly when every connection is busy, instead of making requests queue.
+      connection-timeout: 3000
+  flyway:
+    # Without this, Flyway would look for its history in a schema with the name of the user, once
+    # there is one, and the second start would fail.
+    default-schema: public
+  kafka:
+    bootstrap-servers: ${KAFKA_SERVERS:localhost:9092}
+    admin:
+      # The event relay creates the topics, so that Atlas can start while Kafka is down.
+      auto-create: false
+      # Also applies changed settings to topics that already exist.
+      modify-topic-configs: true
+      operation-timeout: 5s
+    producer:
+      # An event counts as sent only when every up-to-date copy of the partition has it.
+      acks: all
+      properties:
+        # Together shorter than the lease of the event relay.
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+    consumer:
+      # A new consumer starts with the first event.
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      properties:
+        default.api.timeout.ms: 10000
+        # How soon a service notices a topic that another service has just created.
+        metadata.max.age.ms: 30000
+    listener:
+      auto-startup: ${atlas.jobs.enabled:true}
+  task:
+    scheduling:
+      pool:
+        # A slow job, such as one waiting for another system, must not delay the others.
+        size: 4
+
+management:
+  health:
+    redis:
+      # Atlas works without Redis, so losing it must not mark the application as down.
+      enabled: false
+    mail:
+      # The same is true for the mail server.
+      enabled: false
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+logging:
+  pattern:
+    correlation: "[%X{correlationId:-}] "

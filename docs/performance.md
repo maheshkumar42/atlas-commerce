@@ -47,7 +47,7 @@ processes. Under load, that would limit how many customers can search at once.
 
 **Setup:** 4,000 units, 5,000 requests and 10 buyers at a time, against
 PostgreSQL 18 in Docker. Repeat it with
-`./mvnw test -Dtest=StockLockingBenchmark`.
+`./mvnw -pl core -am test -Dtest=StockLockingBenchmark -Dsurefire.failIfNoSpecifiedTests=false`.
 
 | Method | Units sold | Requests per second | Retries |
 |---|---|---|---|

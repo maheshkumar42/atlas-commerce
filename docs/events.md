@@ -46,8 +46,8 @@ the ID is already there and nothing happens.
 Events of different topics arrive in any order, and so does a dead letter that is
 retried later. Consumers must get the same result in every order.
 
-Three modules read events: `reporting` builds the reports, `orders` follows the shipments, and
-`notifications` saves the [emails](emails-and-reports.md) to customers. Only `reporting` can be
+Three consumers read events: `reporting` builds the reports, `orders` follows the shipments, and
+the notification service saves the [emails](emails-and-reports.md) to customers. Only `reporting` can be
 rebuilt, because rebuilding the others would repeat emails or old changes.
 
 ## Finding and fixing problems
@@ -61,6 +61,9 @@ System admins use these endpoints:
 | `POST /api/v1/events/dead-letters/{id}/retry` | Handles it again, after the cause is fixed |
 | `DELETE /api/v1/events/dead-letters/{id}` | Gives up on it |
 | `POST /api/v1/events/read-models/reporting/rebuild` | Deletes the report data and builds it again from all events |
+
+Each service has its own outbox and dead letters, and so its own copy of these endpoints. The
+folder `contracts/events` has an example of every event.
 
 A job checks every 5 minutes and logs an error if events are stuck.
 
