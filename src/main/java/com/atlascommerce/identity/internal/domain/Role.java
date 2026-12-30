@@ -4,7 +4,7 @@ import java.util.Set;
 
 /** What a person does in the business, and the permissions needed for it. */
 public enum Role {
-  CUSTOMER,
+  CUSTOMER("orders:place"),
   INVENTORY_MANAGER("catalog:manage", "stock:read", "stock:manage"),
   ORDER_MANAGER("stock:read"),
   WAREHOUSE_MANAGER("stock:read"),

@@ -4,7 +4,7 @@
 
 | Role | Permissions |
 |---|---|
-| Customer | Own account only |
+| Customer | `orders:place`, for their own cart |
 | Inventory manager | `catalog:manage`, `stock:read`, `stock:manage` |
 | Order manager | `stock:read` |
 | Warehouse manager | `stock:read` |
@@ -42,8 +42,8 @@ A correct password or a password reset clears the count of password checks.
 
 ## Audit log
 
-Every change to users, products, categories, warehouses and stock is saved with
-the user who made it, in the same transaction. Logins, blocked logins and
+Every change to users, products, categories, promotions, warehouses and stock
+is saved with the user who made it, in the same transaction. Logins, blocked logins and
 suspected token theft are saved too. System admins read it with
 `GET /api/v1/audit-entries`. A database trigger rejects edits and deletes.
 

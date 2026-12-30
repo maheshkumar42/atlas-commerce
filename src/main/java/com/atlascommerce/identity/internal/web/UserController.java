@@ -5,6 +5,7 @@ import com.atlascommerce.identity.internal.application.UserService;
 import com.atlascommerce.identity.internal.application.UserView;
 import com.atlascommerce.identity.internal.domain.Role;
 import com.atlascommerce.platform.Access;
+import com.atlascommerce.platform.CurrentUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -47,7 +48,7 @@ class UserController {
   @GetMapping("/me")
   @PreAuthorize(Access.SIGNED_IN)
   UserView me(Principal principal) {
-    return users.get(userId(principal));
+    return users.get(CurrentUser.id(principal));
   }
 
   /** Ends every login, so the client must sign in again. */
@@ -55,7 +56,7 @@ class UserController {
   @PreAuthorize(Access.SIGNED_IN)
   @ResponseStatus(HttpStatus.NO_CONTENT)
   void changePassword(@Valid @RequestBody ChangePasswordRequest request, Principal principal) {
-    passwords.change(userId(principal), request.currentPassword(), request.newPassword());
+    passwords.change(CurrentUser.id(principal), request.currentPassword(), request.newPassword());
   }
 
   @GetMapping("/{id}")
@@ -72,7 +73,7 @@ class UserController {
   @PutMapping("/{id}/roles")
   UserView changeRoles(
       @PathVariable UUID id, @Valid @RequestBody ChangeRolesRequest request, Principal principal) {
-    return users.changeRoles(id, request.roles(), request.version(), userId(principal));
+    return users.changeRoles(id, request.roles(), request.version(), CurrentUser.id(principal));
   }
 
   @PostMapping("/{id}/activate")
@@ -82,11 +83,6 @@ class UserController {
 
   @PostMapping("/{id}/deactivate")
   UserView deactivate(@PathVariable UUID id, Principal principal) {
-    return users.deactivate(id, userId(principal));
-  }
-
-  /** The name of a signed-in user is the subject of the access token, which is the user's ID. */
-  private static UUID userId(Principal principal) {
-    return UUID.fromString(principal.getName());
+    return users.deactivate(id, CurrentUser.id(principal));
   }
 }

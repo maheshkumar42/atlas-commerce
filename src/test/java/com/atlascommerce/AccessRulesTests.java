@@ -92,6 +92,15 @@ class AccessRulesTests {
     "POST, /users/{id}/activate,          SYSTEM_ADMIN",
     "POST, /users/{id}/deactivate,        SYSTEM_ADMIN",
     "GET,  /audit-entries,                SYSTEM_ADMIN",
+    "GET,  /cart,                         CUSTOMER",
+    "PUT,  /cart/items/SKU-1,             CUSTOMER",
+    "DELETE, /cart/items/SKU-1,           CUSTOMER",
+    "DELETE, /cart,                       CUSTOMER",
+    "PUT,  /cart/promotion,               CUSTOMER",
+    "DELETE, /cart/promotion,             CUSTOMER",
+    "GET,  /promotions,                   INVENTORY_MANAGER",
+    "POST, /promotions,                   INVENTORY_MANAGER",
+    "POST, /promotions/{id}/deactivate,   INVENTORY_MANAGER",
   })
   void protectedEndpointsAllowOnlyTheRightRoles(String method, String path, String allowed) {
     assertThat(status(method, path, null)).as("no token").isEqualTo(401);
@@ -119,7 +128,9 @@ class AccessRulesTests {
         """
         {"name": "%1$s", "code": "%2$s", "sku": "SKU-1", "description": "", "price": 1,
          "categoryId": "%1$s", "warehouseId": "%1$s", "quantity": 1, "reason": "Test",
-         "email": "%1$s@example.com", "roles": ["CUSTOMER"], "version": 0}
+         "email": "%1$s@example.com", "roles": ["CUSTOMER"], "version": 0,
+         "type": "PERCENT", "value": 10, "minimumSubtotal": 0,
+         "startsAt": "2026-01-01T00:00:00Z", "endsAt": "2027-01-01T00:00:00Z"}
         """
             .formatted(id, id.substring(0, 18).toUpperCase());
     var request =

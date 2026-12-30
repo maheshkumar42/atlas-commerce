@@ -1,5 +1,6 @@
 package com.atlascommerce.catalog.internal.domain;
 
+import com.atlascommerce.platform.Money;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;

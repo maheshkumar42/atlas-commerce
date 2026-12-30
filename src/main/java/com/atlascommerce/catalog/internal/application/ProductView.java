@@ -1,7 +1,7 @@
 package com.atlascommerce.catalog.internal.application;
 
-import com.atlascommerce.catalog.internal.domain.Money;
 import com.atlascommerce.catalog.internal.domain.Product;
+import com.atlascommerce.platform.Money;
 import java.time.Instant;
 import java.util.UUID;
 

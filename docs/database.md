@@ -143,3 +143,32 @@ have none.
 ## platform
 
 `audit_entry` records who did what. Like the stock ledger, it is append-only.
+
+## cart
+
+```mermaid
+erDiagram
+    CART ||--o{ CART_ITEM : contains
+    PROMOTION |o--o{ CART : "is used in"
+    CART {
+        uuid customer_id PK
+        uuid promotion_id FK
+        timestamptz updated_at "empty after 30 days"
+    }
+    CART_ITEM {
+        uuid customer_id PK
+        varchar sku PK
+        integer quantity "1 to 99"
+    }
+    PROMOTION {
+        uuid id PK
+        varchar code UK
+        varchar type "PERCENT or AMOUNT"
+        numeric value
+        numeric minimum_subtotal
+        timestamptz starts_at
+        timestamptz ends_at
+        boolean active
+        bigint version
+    }
+```

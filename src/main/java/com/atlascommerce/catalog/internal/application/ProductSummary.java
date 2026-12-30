@@ -1,7 +1,7 @@
 package com.atlascommerce.catalog.internal.application;
 
-import com.atlascommerce.catalog.internal.domain.Money;
 import com.atlascommerce.catalog.internal.domain.Product;
+import com.atlascommerce.platform.Money;
 import java.util.UUID;
 
 /** The short form of a product shown in search results. */

@@ -50,6 +50,10 @@ atlas:
     # Creates the first administrator at startup, if both are set.
     admin-email: ${ADMIN_EMAIL:}
     admin-password: ${ADMIN_PASSWORD:}
+  pricing:
+    tax-percent: 8
+    shipping-fee: 5.99
+    free-shipping-from: 50
   rate-limit:
     # For each IP address.
     requests-per-minute: 300

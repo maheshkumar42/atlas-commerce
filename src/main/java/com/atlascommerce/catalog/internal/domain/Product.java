@@ -1,6 +1,7 @@
 package com.atlascommerce.catalog.internal.domain;
 
 import com.atlascommerce.platform.BaseEntity;
+import com.atlascommerce.platform.Money;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;

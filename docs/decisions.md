@@ -197,3 +197,26 @@ and link to its replacement.
 - **Alternatives:** Sending them through the notifications module.
 - **Consequences:** If the mail server fails, the email is lost and the user must
   ask for another code.
+
+## ADR-018: Keep prices out of the cart
+
+- **Status:** Accepted
+- **Context:** Prices, promotions and products can change while a cart is open.
+- **Decision:** A cart stores only SKUs, quantities and a promotion code. Totals
+  are calculated on every request from the prices in PostgreSQL. Tax is rounded
+  once per order.
+- **Alternatives:** Saving the price when an item is added, which would need a
+  rule for how long an old price stays valid.
+- **Consequences:** A cart always shows what the customer would pay now. The
+  total can change before checkout, so placing an order must compare it with the
+  total the customer saw.
+
+## ADR-019: Promotions cannot be edited
+
+- **Status:** Accepted
+- **Context:** Changing a running promotion would break a promise to customers
+  and make old discounts hard to explain.
+- **Decision:** A promotion can only be created and deactivated.
+- **Alternatives:** Editing with a history of versions.
+- **Consequences:** A correction needs a new code. Limits on how often a code can
+  be used are not supported yet.

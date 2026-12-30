@@ -1,7 +1,6 @@
 package com.atlascommerce.catalog.internal.application;
 
 import com.atlascommerce.catalog.internal.domain.Category;
-import com.atlascommerce.catalog.internal.domain.Money;
 import com.atlascommerce.catalog.internal.domain.PriceChange;
 import com.atlascommerce.catalog.internal.domain.Product;
 import com.atlascommerce.catalog.internal.domain.Sku;
@@ -11,6 +10,7 @@ import com.atlascommerce.catalog.internal.persistence.ProductRepository;
 import com.atlascommerce.platform.AuditLog;
 import com.atlascommerce.platform.ConflictException;
 import com.atlascommerce.platform.Constraints;
+import com.atlascommerce.platform.Money;
 import com.atlascommerce.platform.NotFoundException;
 import com.atlascommerce.platform.Versions;
 import java.util.List;
