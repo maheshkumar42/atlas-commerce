@@ -1,0 +1,52 @@
+server:
+  port: ${GATEWAY_PORT:8080}
+
+spring:
+  application:
+    name: atlas-gateway
+  config:
+    # The second one works if the gateway starts in its own folder. In containers, secrets are files.
+    import: 'optional:file:.env[.properties],optional:file:../.env[.properties],optional:configtree:/run/secrets/'
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      connect-timeout: 500ms
+      timeout: 250ms
+  http:
+    clients:
+      connect-timeout: 2s
+      # Longer than any service needs, so that they can answer with a better error than we can.
+      read-timeout: 20s
+
+atlas:
+  gateway:
+    # Plain names, because Docker and Kubernetes find the servers of a service by its name.
+    core-url: ${CORE_URL:http://localhost:8082}
+    notification-service-url: ${NOTIFICATION_SERVICE_URL:http://localhost:8081}
+  rate-limit:
+    # For each IP address.
+    requests-per-minute: 300
+    auth-requests-per-minute: 20
+
+# One page with the documentation of all services.
+springdoc:
+  swagger-ui:
+    urls:
+      - name: Core
+        url: /docs/core
+      - name: Notification service
+        url: /docs/notification-service
+
+management:
+  health:
+    redis:
+      # The gateway works without Redis, but then it does not limit requests.
+      enabled: false
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+logging:
+  pattern:
+    correlation: "[%X{correlationId:-}] "

@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @PreAuthorize(Access.READ_AUDIT_LOG)
-@RequestMapping("/api/v1/audit-entries")
+@RequestMapping("${atlas.service-path}/audit-entries")
 class AuditController {
 
   private final AuditLog audit;

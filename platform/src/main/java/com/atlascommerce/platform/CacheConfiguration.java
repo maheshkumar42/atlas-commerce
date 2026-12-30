@@ -2,6 +2,7 @@ package com.atlascommerce.platform;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.cache.autoconfigure.RedisCacheManagerBuilderCustomizer;
+import org.springframework.boot.data.redis.autoconfigure.LettuceClientOptionsBuilderCustomizer;
 import org.springframework.cache.annotation.CachingConfigurer;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.cache.interceptor.CacheErrorHandler;
@@ -31,6 +32,14 @@ class CacheConfiguration implements CachingConfigurer {
   RedisCacheManagerBuilderCustomizer immediateCacheWrites(RedisConnectionFactory redis) {
     var writer = RedisCacheWriter.create(redis, RedisCacheWriterConfigurer::immediateWrites);
     return builder -> builder.cacheWriter(writer);
+  }
+
+  /** While Redis is down, fail at once. Otherwise, every request would wait for the timeout. */
+  @Bean
+  LettuceClientOptionsBuilderCustomizer failFastWithoutRedis() {
+    return options ->
+        options.disconnectedBehavior(
+            io.lettuce.core.ClientOptions.DisconnectedBehavior.REJECT_COMMANDS);
   }
 
   /** If Redis fails, log a warning and carry on with PostgreSQL. */

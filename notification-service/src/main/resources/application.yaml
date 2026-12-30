@@ -26,11 +26,13 @@ spring:
       mail.smtp.writetimeout: 5000
 
 atlas:
+  # Where this service has its events and audit log. Each service needs another path.
+  service-path: /api/v1/services/notifications
   security:
     # The public key can check access tokens, but not create them.
     key-url: ${atlas.core.url}/.well-known/jwks.json
   core:
-    url: ${CORE_URL:http://localhost:8080}
+    url: ${CORE_URL:http://localhost:8082}
     service: notification-service
     secret: ${NOTIFICATION_SERVICE_SECRET}
     timeout: 3s

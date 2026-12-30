@@ -85,6 +85,24 @@ services:
       timeout: 3s
       retries: 15
 
+  # The parts of Atlas. Each can be built and replaced alone. Inside its container, each one
+  # listens on port 8080, and the others find it by its name here.
+  #
+  # Only the gateway can be reached from outside.
+  gateway:
+    build:
+      context: .
+      args:
+        SERVICE: gateway
+    profiles: [app]
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      REDIS_HOST: redis
+      CORE_URL: http://core:8080
+      NOTIFICATION_SERVICE_URL: http://notification-service:8080
+    ports:
+      - "127.0.0.1:8080:8080"
+
   core:
     build:
       context: .
@@ -94,23 +112,17 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      redis:
-        condition: service_healthy
     environment:
       SPRING_PROFILES_ACTIVE: prod
       DB_URL: jdbc:postgresql://postgres:5432/atlas
       DB_USERNAME: ${DB_USERNAME}
-      DB_PASSWORD: ${DB_PASSWORD}
       REDIS_HOST: redis
       MAIL_HOST: mail
       KAFKA_SERVERS: kafka:19092
       PAYMENT_PROVIDER_URL: http://payment-simulator:8090
-      JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:-}
-      NOTIFICATION_SERVICE_SECRET: ${NOTIFICATION_SERVICE_SECRET:-}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
-    ports:
-      - "127.0.0.1:8080:8080"
+    secrets: [DB_PASSWORD, JWT_PRIVATE_KEY, NOTIFICATION_SERVICE_SECRET]
 
   # Does not wait for the core. While the core is down, emails wait.
   notification-service:
@@ -125,13 +137,19 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: prod
       NOTIFICATION_DB_URL: jdbc:postgresql://postgres:5432/notifications
-      DB_PASSWORD: ${DB_PASSWORD}
       MAIL_HOST: mail
       KAFKA_SERVERS: kafka:19092
       CORE_URL: http://core:8080
-      NOTIFICATION_SERVICE_SECRET: ${NOTIFICATION_SERVICE_SECRET:-}
-    ports:
-      - "127.0.0.1:8081:8081"
+    secrets: [DB_PASSWORD, NOTIFICATION_SERVICE_SECRET]
+
+# Containers get these as files in /run/secrets, so "docker inspect" does not show them.
+secrets:
+  DB_PASSWORD:
+    environment: DB_PASSWORD
+  JWT_PRIVATE_KEY:
+    environment: JWT_PRIVATE_KEY
+  NOTIFICATION_SERVICE_SECRET:
+    environment: NOTIFICATION_SERVICE_SECRET
 
 volumes:
   kafka-data:

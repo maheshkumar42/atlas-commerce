@@ -1,0 +1,33 @@
+#!/bin/bash
+# Prints the services that a change affects, as a JSON list for GitHub Actions.
+#
+#   scripts/changed-services.sh <old commit>
+#
+# Without an old commit, or with an unknown one, it prints all of them.
+set -euo pipefail
+
+all='["gateway","core","notification-service"]'
+old=${1:-}
+if [ -z "$old" ] || ! git cat-file -e "$old^{commit}" 2>/dev/null; then
+  echo "$all"
+  exit
+fi
+
+gateway='' core='' notification=''
+while IFS= read -r file; do
+  case $file in
+    gateway/*) gateway=1 ;;
+    core/* | payment-simulator/*) core=1 ;;
+    notification-service/*) notification=1 ;;
+    platform/* | test-support/* | contracts/*.json) core=1 notification=1 ;;
+    *.md | docs/* | compose.yaml | .env.example | scripts/*) ;;
+    # Something for all of them, such as pom.xml, or something new that this list does not know.
+    *) gateway=1 core=1 notification=1 ;;
+  esac
+done < <(git diff --name-only --no-renames "$old" HEAD)
+
+names=()
+[ -n "$gateway" ] && names+=('"gateway"')
+[ -n "$core" ] && names+=('"core"')
+[ -n "$notification" ] && names+=('"notification-service"')
+(IFS=, && echo "[${names[*]-}]")

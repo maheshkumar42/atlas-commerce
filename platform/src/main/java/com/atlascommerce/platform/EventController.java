@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 /** Finds and repairs problems with events. */
 @RestController
 @PreAuthorize(Access.MANAGE_EVENTS)
-@RequestMapping("/api/v1/events")
+@RequestMapping("${atlas.service-path}/events")
 class EventController {
 
   private final EventMonitor monitor;

@@ -1,0 +1,167 @@
+package com.atlascommerce.gateway;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.IOException;
+import java.net.Socket;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpRequest.BodyPublishers;
+import java.net.http.HttpResponse;
+import java.net.http.HttpResponse.BodyHandlers;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+/** Uses real connections, because the details of HTTP are what a gateway can break. */
+@SpringBootTest(
+    webEnvironment = WebEnvironment.RANDOM_PORT,
+    properties = {
+      "spring.http.clients.read-timeout=1s",
+      // There is no Redis here, so this also shows that the gateway works without it.
+      "spring.data.redis.port=1"
+    })
+class GatewayTests {
+
+  private static final FakeService CORE = new FakeService("core");
+  private static final FakeService NOTIFICATIONS = new FakeService("notifications");
+
+  private final HttpClient http = HttpClient.newHttpClient();
+
+  @LocalServerPort private int port;
+
+  @DynamicPropertySource
+  static void services(DynamicPropertyRegistry properties) {
+    properties.add("atlas.gateway.core-url", CORE::url);
+    properties.add("atlas.gateway.notification-service-url", NOTIFICATIONS::url);
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "/api/v1/orders?page=2&q=a%20b,                 core",
+    "/api/v1/events/status,                         core",
+    "/api/v1/notifications,                         notifications",
+    "/api/v1/notifications?state=FAILED,            notifications",
+    "/api/v1/services/notifications/events/status,  notifications",
+    "/api/v1/notificationsettings,                  core",
+  })
+  void findsTheRightService(String path, String service) throws Exception {
+    assertThat(get(path).body()).isEqualTo(service);
+    var received = service.equals("core") ? CORE : NOTIFICATIONS;
+    assertThat(received.lastRequest().path()).isEqualTo(path);
+  }
+
+  @Test
+  void passesOnTheWholeRequestAndAnswer() throws Exception {
+    var request =
+        HttpRequest.newBuilder(uri("/api/v1/orders/conflict"))
+            .header("Authorization", "Bearer some-token")
+            .header("X-Correlation-Id", "from-the-client")
+            .method("PATCH", BodyPublishers.ofString("{\"a\":1}"))
+            .build();
+
+    var answer = http.send(request, BodyHandlers.ofString());
+
+    assertThat(CORE.lastRequest())
+        .isEqualTo(
+            new FakeService.Request(
+                "PATCH",
+                "/api/v1/orders/conflict",
+                "from-the-client",
+                "Bearer some-token",
+                "{\"a\":1}"));
+    assertThat(answer.statusCode()).isEqualTo(409);
+    assertThat(answer.headers().firstValue("ETag")).contains("\"7\"");
+    assertThat(answer.headers().allValues("X-Correlation-Id")).containsExactly("from-the-client");
+  }
+
+  @Test
+  void givesEveryRequestAnId() throws Exception {
+    var answer = get("/api/v1/orders");
+
+    assertThat(answer.headers().allValues("X-Correlation-Id"))
+        .containsExactly(CORE.lastRequest().correlationId());
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "/internal/v1/customers/1/email",
+        "/internal/v1/service-tokens",
+        "/.well-known/jwks.json",
+        "/actuator/env",
+        "/v3/api-docs/core",
+        "/docs/unknown",
+        "/api/v2/orders",
+        "/",
+      })
+  void hidesEverythingElse(String path) throws Exception {
+    int before = CORE.count() + NOTIFICATIONS.count();
+
+    assertThat(get(path).statusCode()).isEqualTo(404);
+    assertThat(CORE.count() + NOTIFICATIONS.count()).isEqualTo(before);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "/api/v1/../../internal/v1/service-tokens",
+        "/api/v1/%2e%2e/%2E%2E/internal/v1/service-tokens",
+        "/api/v1/..%2f..%2finternal/v1/service-tokens",
+        "/api/v1/..;/..;/internal/v1/service-tokens",
+        "/api/v1/%252e%252e/internal",
+        "/api/v1//internal",
+      })
+  void rejectsTricksWithThePath(String path) throws Exception {
+    int before = CORE.count();
+
+    assertThat(sendRaw(path)).contains(" 400 ");
+    assertThat(CORE.count()).isEqualTo(before);
+  }
+
+  @Test
+  void explainsWhenAServiceIsSlowAndDoesNotTryAgain() throws Exception {
+    int before = CORE.count();
+    var request =
+        HttpRequest.newBuilder(uri("/api/v1/slow")).POST(BodyPublishers.ofString("{}")).build();
+
+    var answer = http.send(request, BodyHandlers.ofString());
+
+    assertThat(answer.statusCode()).isEqualTo(504);
+    assertThat(answer.body()).contains("may still be carried out").contains("correlationId");
+    assertThat(CORE.count()).isEqualTo(before + 1);
+  }
+
+  @Test
+  void showsTheDocumentationOfEachService() throws Exception {
+    assertThat(get("/docs/core").body()).isEqualTo("core");
+    assertThat(CORE.lastRequest().path()).isEqualTo("/v3/api-docs");
+    assertThat(get("/docs/notification-service").body()).isEqualTo("notifications");
+    assertThat(get("/v3/api-docs/swagger-config").body())
+        .contains("/docs/core", "/docs/notification-service");
+  }
+
+  private URI uri(String path) {
+    return URI.create("http://localhost:" + port + path);
+  }
+
+  private HttpResponse<String> get(String path) throws Exception {
+    return http.send(HttpRequest.newBuilder(uri(path)).build(), BodyHandlers.ofString());
+  }
+
+  /** HTTP clients would clean up such a path. An attacker does not. */
+  private String sendRaw(String path) throws IOException {
+    try (var socket = new Socket("localhost", port)) {
+      var request = "GET " + path + " HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n";
+      socket.getOutputStream().write(request.getBytes());
+      return new String(socket.getInputStream().readAllBytes()).lines().findFirst().orElse("");
+    }
+  }
+}

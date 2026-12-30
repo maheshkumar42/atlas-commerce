@@ -65,9 +65,9 @@ class NotificationServiceTests {
   @CsvSource({
     "GET,  /notifications,                 orders:manage",
     "POST, /notifications/{id}/send-again, orders:manage",
-    "GET,  /events/status,                 events:manage",
-    "GET,  /events/dead-letters,           events:manage",
-    "GET,  /audit-entries,                 audit:read",
+    "GET, /services/notifications/events/status, events:manage",
+    "GET, /services/notifications/events/dead-letters, events:manage",
+    "GET, /services/notifications/audit-entries, audit:read",
   })
   void acceptsTokensOfTheCore(String method, String path, String permission) {
     assertThat(status(method, path, token(TestTokens.KEY, permission))).isIn(200, 404);

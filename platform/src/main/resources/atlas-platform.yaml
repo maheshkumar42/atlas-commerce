@@ -1,8 +1,8 @@
 # Settings that are the same in every service.
 spring:
   config:
-    # The second one works if a service starts in its own folder.
-    import: 'optional:file:.env[.properties],optional:file:../.env[.properties]'
+    # The second one works if a service starts in its own folder. In containers, secrets are files.
+    import: 'optional:file:.env[.properties],optional:file:../.env[.properties],optional:configtree:/run/secrets/'
   datasource:
     hikari:
       maximum-pool-size: 10

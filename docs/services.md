@@ -7,8 +7,9 @@ core only for a reason, and one at a time.
 
 ```mermaid
 flowchart LR
-    client[API client] --> core
-    client --> notification[Notification service]
+    client[API client] --> gateway[Gateway]
+    gateway --> core
+    gateway --> notification[Notification service]
     core[Core<br/>all other modules] --> coredb[(atlas)]
     notification --> notificationdb[(notifications)]
     core -- events --> kafka[[Kafka]]
@@ -20,7 +21,8 @@ flowchart LR
 
 | Part | Folder | Port |
 |---|---|---|
-| Core | `core` | 8080 |
+| Gateway | `gateway` | 8080 |
+| Core | `core` | 8082 |
 | Notification service | `notification-service` | 8081 |
 | Technical code of every service | `platform` | |
 | What they send to each other | `contracts` | |
@@ -47,6 +49,52 @@ flowchart LR
 4. Every service must start and keep its data while the others are down.
 5. A contract changes only as `contracts/README.md` describes.
 
+## The gateway
+
+Clients know only the gateway, so a module can leave the core without a change for them. It
+
+- sends each request to the right service. The class `Routes` lists the paths, and everything else,
+  such as `/internal`, cannot be reached from outside,
+- limits the requests of each IP address,
+- gives each request a correlation ID, which appears in the logs of all services,
+- answers with 503 if a service is down, and with 504 if it is too slow. It never repeats a
+  request, because the service may already have done the work.
+
+It does not check access tokens. Each service does that itself, so a request that finds a way
+around the gateway gains nothing.
+
+Every service has events and an audit log. Those of the core are at `/api/v1/events` and
+`/api/v1/audit-entries`. Those of other services are at `/api/v1/services/<name>/...`.
+
+## Configuration
+
+| What | Where |
+|---|---|
+| Settings that all services share | `platform/src/main/resources/atlas-platform.yaml` |
+| Settings of one service | Its `application.yaml` |
+| What differs between environments, such as addresses | Environment variables |
+| Secrets | Files in `/run/secrets`, or `.env` on your computer |
+
+A service that lacks a setting does not start.
+
+## Finding each other, and health
+
+A service finds another one by its name, such as `http://core:8080`. Docker and Kubernetes turn the
+name into an address.
+
+`/actuator/health/readiness` tells whether a service can take requests. It does not ask other
+services. Otherwise, one broken service would make all of them look broken.
+
+## Deploying one service
+
+```bash
+docker compose --profile app up -d --build --no-deps notification-service
+```
+
+CI tests and builds only the services that a change affects. It also compares the contracts with the
+ones before the change, and fails if a running service could no longer read them. While the core
+restarts, clients get a 503 for a few seconds, because there is only one copy of it.
+
 ## The internal API
 
 Paths that start with `/internal` are for services only. A service signs in with its name and
@@ -57,6 +105,8 @@ permissions it needs. The class `ServiceAccount` lists them.
 
 | What | Effect |
 |---|---|
+| Gateway | Clients reach nothing. Work that has started continues |
+| Redis | The gateway stops limiting requests, and the core reads from its database |
 | Notification service | Orders continue. Emails go out when it is back |
-| Core | Emails wait. The notification service tries again after a minute |
+| Core | Clients get a 503. Emails wait. The notification service tries again after a minute |
 | Core, for the check of tokens | The notification service still accepts tokens for some minutes, because it remembers the public key |

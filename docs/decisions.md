@@ -481,3 +481,41 @@ and link to its replacement.
   which needs certificates for every service.
 - **Consequences:** Changing the key ends all access tokens. Clients get a new one with their
   refresh token, so nobody has to sign in again.
+
+## ADR-041: Clients use one gateway
+
+- **Status:** Accepted
+- **Context:** Every module that leaves the core would give clients another address, and each
+  service would have to limit requests itself.
+- **Decision:** Spring Cloud Gateway, in the version for Spring MVC, is the only way in. It holds no
+  business rules and does not check tokens. It has its own small classes instead of using
+  `platform`, because it has no database and no events.
+- **Alternatives:** Nginx or Envoy, which are faster, but need another language for our error format
+  and limits; the reactive version of Spring Cloud Gateway, which virtual threads make less useful
+  and which would be the only reactive code here.
+- **Consequences:** One more step for each request, and one more program that must run. The
+  correlation filter exists twice.
+
+## ADR-042: No server for configuration or discovery
+
+- **Status:** Accepted
+- **Context:** Spring Cloud offers a configuration server and Eureka. Both must run before anything
+  else can start.
+- **Decision:** Settings are in the code, and environment variables and secret files change them.
+  Services find each other by name, which Docker and Kubernetes already support.
+- **Alternatives:** Spring Cloud Config and Eureka; Consul; Vault, which would be a good next step
+  for secrets that change by themselves.
+- **Consequences:** A changed setting needs a restart of the service. Whoever deploys Atlas can see
+  every setting in one place.
+
+## ADR-043: One repository, but each service is deployed alone
+
+- **Status:** Accepted
+- **Context:** If services must be deployed together, we pay for microservices and get none of the
+  benefit.
+- **Decision:** All services stay in one repository. CI finds out which ones a change affects, and
+  tests and builds only those. It rejects contracts that no longer fit the running services.
+- **Alternatives:** One repository for each service, which needs published versions of `platform` and
+  `contracts`; always building everything, which gets slower with each service.
+- **Consequences:** A change in `platform` still builds every service that uses it. If CI fails for a
+  service, a later change elsewhere does not test it again. Start CI by hand for that.

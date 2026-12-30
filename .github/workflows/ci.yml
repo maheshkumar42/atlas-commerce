@@ -4,12 +4,41 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Tests and builds all services.
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+env:
+  # Empty when started by hand.
+  OLD_COMMIT: ${{ github.event.pull_request.base.sha || github.event.before }}
+
 jobs:
-  build:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      services: ${{ steps.find.outputs.services }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Find the services that changed
+        id: find
+        run: echo "services=$(scripts/changed-services.sh "$OLD_COMMIT")" | tee -a "$GITHUB_OUTPUT"
+      - name: Check that contracts still fit running services
+        run: scripts/check-contracts.py "$OLD_COMMIT"
+
+  service:
+    needs: changes
+    if: needs.changes.outputs.services != '[]'
+    strategy:
+      # A problem in one service does not hide the result of another.
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.changes.outputs.services) }}
+    name: ${{ matrix.service }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -20,9 +49,6 @@ jobs:
           java-version: 25
           cache: maven
       - name: Check formatting, build and test
-        run: ./mvnw -B verify
-      - name: Build container images
-        run: |
-          for service in core notification-service; do
-            docker build --build-arg SERVICE=$service -t atlas-$service .
-          done
+        run: ./mvnw -B -pl ${{ matrix.service }} -am verify
+      - name: Build container image
+        run: docker build --build-arg SERVICE=${{ matrix.service }} -t atlas-${{ matrix.service }} .

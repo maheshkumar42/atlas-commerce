@@ -17,6 +17,7 @@
     <modules>
         <module>platform</module>
         <module>test-support</module>
+        <module>gateway</module>
         <module>core</module>
         <module>notification-service</module>
     </modules>
@@ -24,6 +25,7 @@
         <java.version>25</java.version>
         <!-- Only the services can run. They set this to false. -->
         <spring-boot.run.skip>true</spring-boot.run.skip>
+        <spring-cloud.version>2026.0.1</spring-cloud.version>
         <spring-modulith.version>2.2.0</spring-modulith.version>
         <google-java-format.version>2.0.0</google-java-format.version>
         <spotless.version>3.12.0</spotless.version>
@@ -40,6 +42,13 @@
                 <groupId>com.atlascommerce</groupId>
                 <artifactId>atlas-test-support</artifactId>
                 <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.springframework.cloud</groupId>
+                <artifactId>spring-cloud-dependencies</artifactId>
+                <version>${spring-cloud.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
             </dependency>
             <dependency>
                 <groupId>org.springdoc</groupId>

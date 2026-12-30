@@ -8,7 +8,7 @@ one at a time. The core contains all that have not left yet:
 
 ```mermaid
 flowchart LR
-    client[API client] --> app
+    client[API client] --> gateway[Gateway] --> app
     subgraph app[Core]
         api[REST controllers] --> modules[Business modules]
     end

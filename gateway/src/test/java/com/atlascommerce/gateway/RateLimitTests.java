@@ -1,18 +1,22 @@
-package com.atlascommerce.platform;
+package com.atlascommerce.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.atlascommerce.TestcontainersConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
-import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.testcontainers.containers.GenericContainer;
 
 @SpringBootTest(
     properties = {
@@ -20,9 +24,25 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
       "atlas.rate-limit.auth-requests-per-minute=5"
     })
 @AutoConfigureMockMvc
-@DirtiesContext
-@Import(TestcontainersConfiguration.class)
+@Import(RateLimitTests.Redis.class)
 class RateLimitTests {
+
+  private static final FakeService CORE = new FakeService("core");
+
+  @TestConfiguration(proxyBeanMethods = false)
+  static class Redis {
+
+    @Bean
+    @ServiceConnection(name = "redis")
+    GenericContainer<?> redisContainer() {
+      return new GenericContainer<>("redis:8").withExposedPorts(6379);
+    }
+  }
+
+  @DynamicPropertySource
+  static void services(DynamicPropertyRegistry properties) {
+    properties.add("atlas.gateway.core-url", CORE::url);
+  }
 
   @Autowired private MockMvcTester mvc;
   @Autowired private StringRedisTemplate redis;
@@ -38,7 +58,7 @@ class RateLimitTests {
     assertThat(last).hasStatus(429).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
     assertThat(Integer.parseInt(last.getResponse().getHeader("Retry-After"))).isBetween(1, 60);
     assertThat(last.getResponse().getHeader("X-Correlation-Id")).isNotBlank();
-    assertThat(post("/api/v1/auth/logout", "10.0.0.2")).hasStatus(400);
+    assertThat(post("/api/v1/auth/logout", "10.0.0.2")).hasStatus(200);
     assertThat(get("/api/v1/categories", "10.0.0.1")).hasStatus(200);
   }
 

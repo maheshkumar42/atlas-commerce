@@ -1,4 +1,4 @@
-package com.atlascommerce.platform;
+package com.atlascommerce.gateway;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -10,18 +10,25 @@ import java.time.Instant;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
+import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
  * Limits how many requests one IP address can send per minute.
  *
- * <p>The counters are in Redis, so the limit is shared by all servers. If Redis fails, requests are
- * allowed, because a broken counter must not stop the shop.
+ * <p>The counters are in Redis, so the limit is shared by all gateways. If Redis fails, requests
+ * are allowed, because a broken counter must not stop the shop.
  */
+@Component
+@Order(Ordered.HIGHEST_PRECEDENCE + 2)
 class RateLimitFilter extends OncePerRequestFilter {
 
   private static final Logger log = LoggerFactory.getLogger(RateLimitFilter.class);
@@ -36,6 +43,19 @@ class RateLimitFilter extends OncePerRequestFilter {
           """,
           Long.class);
 
+  static class TooManyRequestsException extends RuntimeException {
+
+    private final transient Duration retryAfter;
+
+    TooManyRequestsException(Duration retryAfter) {
+      this.retryAfter = retryAfter;
+    }
+
+    Duration retryAfter() {
+      return retryAfter;
+    }
+  }
+
   private final StringRedisTemplate redis;
   private final HandlerExceptionResolver errors;
   private final int requestsPerMinute;
@@ -43,9 +63,9 @@ class RateLimitFilter extends OncePerRequestFilter {
 
   RateLimitFilter(
       StringRedisTemplate redis,
-      HandlerExceptionResolver errors,
-      int requestsPerMinute,
-      int authRequestsPerMinute) {
+      @Qualifier("handlerExceptionResolver") HandlerExceptionResolver errors,
+      @Value("${atlas.rate-limit.requests-per-minute}") int requestsPerMinute,
+      @Value("${atlas.rate-limit.auth-requests-per-minute}") int authRequestsPerMinute) {
     this.redis = redis;
     this.errors = errors;
     this.requestsPerMinute = requestsPerMinute;
@@ -69,11 +89,7 @@ class RateLimitFilter extends OncePerRequestFilter {
 
     if (count(key) > limit) {
       var retryAfter = Duration.ofSeconds(60 - now % 60);
-      errors.resolveException(
-          request,
-          response,
-          null,
-          new TooManyRequestsException("Too many requests. Try again later.", retryAfter));
+      errors.resolveException(request, response, null, new TooManyRequestsException(retryAfter));
       return;
     }
     chain.doFilter(request, response);

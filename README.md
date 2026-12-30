@@ -35,15 +35,18 @@ docker compose up -d --wait
 ./mvnw -pl core -am spring-boot:run
 ```
 
-Start the notification service in a second terminal:
+Start the other two in their own terminals:
 
 ```bash
 ./mvnw -pl notification-service -am spring-boot:run
 ```
 
-Then open http://localhost:8080/swagger-ui.html for the core, and
-http://localhost:8081/swagger-ui.html for the notification service. Emails are not really sent. Read
-them at http://localhost:8025.
+```bash
+./mvnw -pl gateway -am spring-boot:run
+```
+
+Then open http://localhost:8080/swagger-ui.html. Choose the service at the top right. Emails are
+not really sent. Read them at http://localhost:8025.
 
 Payments go to a simulated payment company, which also runs in Docker. The payment
 token of an order decides what happens:

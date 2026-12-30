@@ -13,7 +13,10 @@ receiver's tests use the example as input, so they fail if it cannot read it.
 
 ## Changing a contract
 
-- **Adding a field** is always safe, because receivers ignore what they do not know. Change the
-  sender and the file together.
+- **Adding a field** to an event or an answer is always safe, because receivers ignore what they do
+  not know. Change the sender and the file together.
 - **Every other change** needs a new version, such as `order.placed.v2` or `/internal/v2`. Send
   both until every receiver reads the new one, and then remove the old one.
+
+CI runs `scripts/check-contracts.py`, which fails if a change breaks this rule. For a deleted file,
+it only prints a warning, because it cannot know whether someone still needs it.

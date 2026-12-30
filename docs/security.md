@@ -69,6 +69,8 @@ admins read it with `GET /api/v1/audit-entries`. A database trigger rejects edit
 - Two browser tabs that refresh at the same moment end the login.
 - Someone can block another person's login by guessing on purpose. The owner can
   still get in with a password reset.
-- Behind a proxy, all users seem to share one IP address until we configure the
-  trusted proxy headers (Phase 15).
+- If there is a proxy in front of the gateway, all users seem to share one IP address until we
+  configure the trusted proxy headers (Phase 15).
+- The gateway counts requests, but the services do not. In production, only the gateway may be
+  reachable from outside.
 - The audit log grows forever. Old entries are not archived yet.
