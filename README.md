@@ -6,7 +6,7 @@ The backend of a multi-warehouse online retailer, designed so that stock is
 never oversold and customers are never charged twice, even when systems fail.
 
 **Status:** in development. The catalog, inventory, security, cart and orders are ready.
-Payments can be held and released. Taking and refunding money is next.
+So are payments, refunds and the daily comparison with the payment provider.
 
 ## Technology
 
@@ -40,6 +40,8 @@ token of an order decides what happens:
 | `tok_declined` | The bank says no |
 | `tok_lost_response` | The money is held, but the answer gets lost |
 | `tok_unavailable` | The first request fails |
+
+The [simulator](payment-simulator/PaymentSimulator.java) lists the other tokens.
 
 See the money it holds at http://localhost:8090/v1/authorizations.
 

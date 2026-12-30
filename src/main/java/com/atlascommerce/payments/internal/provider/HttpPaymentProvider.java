@@ -2,11 +2,16 @@ package com.atlascommerce.payments.internal.provider;
 
 import com.atlascommerce.payments.internal.application.PaymentProvider;
 import com.atlascommerce.platform.Money;
+import com.atlascommerce.platform.UnavailableException;
 import java.net.http.HttpClient;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -21,6 +26,9 @@ import org.springframework.web.client.RestClientException;
 class HttpPaymentProvider implements PaymentProvider {
 
   private record Reply(String status, String id, String reason) {}
+
+  private static final MultiValueMap<String, String> NOTHING =
+      MultiValueMap.fromSingleValue(Map.of());
 
   private static final Logger log = LoggerFactory.getLogger(HttpPaymentProvider.class);
 
@@ -45,9 +53,32 @@ class HttpPaymentProvider implements PaymentProvider {
   }
 
   @Override
+  public Answer capture(UUID key, String authorizationId) {
+    return send(key, NOTHING, "/v1/authorizations/{id}/capture", authorizationId);
+  }
+
+  @Override
   public Answer cancelAuthorization(UUID key, String authorizationId) {
-    var nothing = new LinkedMultiValueMap<String, String>();
-    return send(key, nothing, "/v1/authorizations/{id}/void", authorizationId);
+    return send(key, NOTHING, "/v1/authorizations/{id}/void", authorizationId);
+  }
+
+  @Override
+  public Answer refund(UUID key, String authorizationId, Money amount) {
+    var body = new LinkedMultiValueMap<String, String>();
+    body.add("amount", amount.amount().toPlainString());
+    return send(key, body, "/v1/authorizations/{id}/refund", authorizationId);
+  }
+
+  @Override
+  public List<ProviderRecord> findChangedSince(Instant since) {
+    try {
+      return http.get()
+          .uri("/v1/authorizations?changedSince={since}", since)
+          .retrieve()
+          .requiredBody(new ParameterizedTypeReference<>() {});
+    } catch (RestClientException e) {
+      throw new UnavailableException("The payment provider gave no usable answer.", e);
+    }
   }
 
   private Answer send(

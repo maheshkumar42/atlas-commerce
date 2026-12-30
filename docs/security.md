@@ -8,7 +8,7 @@
 | Inventory manager | `catalog:manage`, `stock:read`, `stock:manage` |
 | Order manager | `orders:manage`, `stock:read` |
 | Warehouse manager | `stock:read` |
-| Payment admin | None yet |
+| Payment admin | `payments:manage` |
 | System admin | `users:manage`, `audit:read` |
 
 Anyone can browse products and categories. Every endpoint declares its rule
@@ -46,13 +46,14 @@ A correct password or a password reset clears the count of password checks.
   look like a token.
 - The token is deleted as soon as the payment has a result. The database checks
   this.
+- Payment admins see payments and refund them, but never see a token.
 
 ## Audit log
 
 Every change to users, products, categories, promotions, warehouses and stock
-is saved with the user who made it, in the same transaction. So are orders that a
-manager cancels, logins, blocked logins and suspected token theft. System admins
-read it with `GET /api/v1/audit-entries`. A database trigger rejects edits and deletes.
+is saved with the user who made it, in the same transaction. So are refunds, orders
+that a manager cancels, logins, blocked logins and suspected token theft. System
+admins read it with `GET /api/v1/audit-entries`. A database trigger rejects edits and deletes.
 
 ## Known limits
 

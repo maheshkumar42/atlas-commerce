@@ -91,7 +91,7 @@ stateDiagram-v2
 ```
 
 - A `PENDING` state is saved before the provider is called. After a timeout or
-  crash it means "outcome unknown", and reconciliation resolves it.
+  crash it means "outcome unknown", and a job asks the provider again.
 - Repeating an unknown operation reuses its key. A new attempt after a definite
   decline uses a new key.
 

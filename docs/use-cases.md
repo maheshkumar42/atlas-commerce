@@ -33,7 +33,7 @@ BR numbers refer to `prd.md`.
 | --------------------------------------- | -------------------------------------------------------------- |
 | Not enough stock                        | Order becomes `REJECTED`. Payment is never attempted.          |
 | Payment declined                        | Stock is released. Order becomes `CANCELLED`. The cart stays.  |
-| Payment outcome unknown                 | The order is returned as pending. Reconciliation resolves it.  |
+| Payment outcome unknown                 | The order is returned as pending. A job asks the provider again. |
 | Reservation expired before confirmation | Reserve once more. If that fails, void the payment and cancel. |
 | Application crashes                     | Processing resumes from the last saved state.                  |
 
@@ -92,7 +92,7 @@ BR numbers refer to `prd.md`.
 | Failure                                 | Result                                                                          |
 | --------------------------------------- | ------------------------------------------------------------------------------- |
 | Authorization declined                  | Payment becomes `DECLINED`. The order is cancelled.                             |
-| Timeout or crash during a call          | Payment stays pending (BR-06). Reconciliation asks the provider for the result. |
+| Timeout or crash during a call          | Payment stays pending (BR-06). A job asks again with the same key.              |
 | Provider has no record of the operation | Send it again with the same key (BR-05).                                        |
 | Capture declined                        | The order does not ship. An order manager retries or cancels.                   |
 

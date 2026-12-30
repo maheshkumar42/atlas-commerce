@@ -271,3 +271,28 @@ and link to its replacement.
   the payment may have worked.
 - **Consequences:** After a long outage, an order can wait up to an hour more.
   The customer can cancel it at any time.
+
+## ADR-024: Reserve the money of a refund before asking the provider
+
+- **Status:** Accepted
+- **Context:** Two refunds at the same time, or a refund without an answer, could
+  together return more than the customer paid.
+- **Decision:** A refund is saved as `PENDING` and counts towards the limit before
+  the provider is called. If the provider refuses it, the money becomes available
+  again. The database also checks the total.
+- **Alternatives:** Counting only successful refunds, which misses the ones that
+  are still running; relying on the provider's own check.
+- **Consequences:** While a refund has no answer, its money cannot be used for
+  another refund. A job repeats the request with the same key.
+
+## ADR-025: Reconciliation reports differences and never repairs them
+
+- **Status:** Accepted
+- **Context:** A software error or a change made directly at the provider can make
+  our payments differ from the provider's records.
+- **Decision:** Every night we compare the last two days in both directions, save
+  the result and log an error for differences. A payment admin decides what to do.
+- **Alternatives:** Copying the provider's state automatically, which could hide
+  an error or ship an order that is not paid.
+- **Consequences:** Payments without a result are normally finished by repeating
+  the request. Reconciliation reports them only after an hour.

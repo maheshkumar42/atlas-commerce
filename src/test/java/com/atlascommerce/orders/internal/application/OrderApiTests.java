@@ -510,7 +510,7 @@ class OrderApiTests {
 
   /** Runs the job as if the waiting time of the order was over. */
   private void continueNow(String id) {
-    update(id, "next_attempt_at = now()");
+    update(id, "next_attempt_at = now() - interval '1 minute'");
     jobs.finishOrders();
   }
 

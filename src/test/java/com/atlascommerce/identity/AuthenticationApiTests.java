@@ -157,7 +157,8 @@ class AuthenticationApiTests {
   void anExpiredLoginCannotBeRefreshed() {
     register();
     String token = read(login(), "$.refreshToken");
-    jdbc.sql("UPDATE identity.login_session SET expires_at = now() WHERE id = ?::uuid")
+    jdbc.sql(
+            "UPDATE identity.login_session SET expires_at = now() - interval '1 minute' WHERE id = ?::uuid")
         .param(token.substring(0, 36))
         .update();
 

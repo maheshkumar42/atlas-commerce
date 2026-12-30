@@ -219,25 +219,55 @@ affect it.
 ```mermaid
 erDiagram
     PAYMENT ||--o{ PAYMENT_OPERATION : "asked the provider to"
+    PAYMENT ||--o{ REFUND : "returned by"
+    RECONCILIATION ||--o{ DISCREPANCY : found
     PAYMENT {
         uuid id PK
         uuid order_id UK "belongs to orders"
         numeric amount
         varchar state
         varchar token "deleted after the authorization"
-        varchar authorization_id "belongs to the provider"
+        varchar authorization_id UK "belongs to the provider"
+        numeric refund_total "pending and succeeded refunds"
         bigint version
     }
     PAYMENT_OPERATION {
         uuid payment_id PK
         integer position PK
         uuid key UK "sent to the provider"
-        varchar type "AUTHORIZE or VOID"
+        varchar type "AUTHORIZE, CAPTURE or VOID"
         varchar result "PENDING while unknown"
         varchar detail
         timestamptz started_at
         timestamptz finished_at
     }
+    REFUND {
+        uuid id PK "also the key sent to the provider"
+        uuid payment_id FK
+        uuid idempotency_key "unique for each payment"
+        numeric amount
+        varchar reason
+        varchar state
+        varchar failure
+        timestamptz next_attempt_at "when a job asks again"
+        bigint version
+    }
+    RECONCILIATION {
+        uuid id PK
+        timestamptz period_start
+        integer compared
+        integer discrepancy_count
+        bigint version
+    }
+    DISCREPANCY {
+        uuid reconciliation_id PK
+        integer position PK
+        varchar type
+        varchar order_id "as the provider sent it"
+        varchar authorization_id
+        varchar details
+    }
 ```
 
+The database rejects a `refund_total` above the amount.
 A payment has at most one `PENDING` operation.

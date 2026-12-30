@@ -18,6 +18,13 @@ public interface Payments {
   PaymentStatus authorize(UUID orderId, Money amount, String token);
 
   /**
+   * Takes the money that is held, when the order is ready to ship. Call it again after {@link
+   * PaymentStatus#UNKNOWN}: the money is never taken twice. Calling it after {@link
+   * PaymentStatus#DECLINED} is a new attempt.
+   */
+  PaymentStatus capture(UUID orderId);
+
+  /**
    * Makes sure that no money is held for the order, now or later.
    *
    * @return false when the provider has not confirmed it yet. Call it again later.

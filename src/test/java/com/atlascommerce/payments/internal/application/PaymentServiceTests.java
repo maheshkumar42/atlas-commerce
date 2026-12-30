@@ -116,6 +116,49 @@ class PaymentServiceTests {
   }
 
   @Test
+  void takesTheMoneyOnce() {
+    authorize("tok_approved");
+
+    assertThat(payments.capture(orderId)).isEqualTo(PaymentStatus.CAPTURED);
+    assertThat(payments.capture(orderId)).isEqualTo(PaymentStatus.CAPTURED);
+
+    assertThat(records()).containsOnlyOnce("CAPTURED");
+    assertThat(operations()).containsExactly("AUTHORIZE SUCCEEDED", "CAPTURE SUCCEEDED");
+    assertThatIllegalStateException().isThrownBy(() -> payments.cancel(orderId, AMOUNT));
+  }
+
+  @Test
+  void aLostAnswerToACaptureIsFinishedLater() {
+    authorize("tok_capture_lost");
+
+    assertThat(payments.capture(orderId)).isEqualTo(PaymentStatus.UNKNOWN);
+    assertThat(payments.capture(orderId)).isEqualTo(PaymentStatus.CAPTURED);
+
+    assertThat(operations()).containsExactly("AUTHORIZE SUCCEEDED", "CAPTURE SUCCEEDED");
+  }
+
+  @Test
+  void aRefusedCaptureCanBeTriedAgainOrCancelled() {
+    authorize("tok_capture_declined");
+    assertThat(payments.capture(orderId)).isEqualTo(PaymentStatus.DECLINED);
+    assertThat(payments.capture(orderId)).isEqualTo(PaymentStatus.CAPTURED);
+
+    UUID other = UUID.randomUUID();
+    payments.authorize(other, AMOUNT, "tok_capture_declined");
+    payments.capture(other);
+    assertThat(payments.cancel(other, AMOUNT)).isTrue();
+    assertThat(payments.capture(other)).isEqualTo(PaymentStatus.CANCELLED);
+    assertThat(PaymentSimulatorProcess.recordsOf(other.toString())).contains("VOIDED");
+  }
+
+  @Test
+  void onlyAnAuthorizedPaymentCanBeCaptured() {
+    authorize("tok_declined");
+
+    assertThatIllegalStateException().isThrownBy(() -> payments.capture(orderId));
+  }
+
+  @Test
   void neverCallsTheProviderInsideATransaction() {
     assertThatIllegalStateException()
         .isThrownBy(() -> transaction.execute(status -> authorize("tok_approved")));

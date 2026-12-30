@@ -8,7 +8,7 @@ public enum Role {
   INVENTORY_MANAGER("catalog:manage", "stock:read", "stock:manage"),
   ORDER_MANAGER("orders:manage", "stock:read"),
   WAREHOUSE_MANAGER("stock:read"),
-  PAYMENT_ADMIN,
+  PAYMENT_ADMIN("payments:manage"),
   SYSTEM_ADMIN("users:manage", "audit:read");
 
   private final Set<String> permissions;

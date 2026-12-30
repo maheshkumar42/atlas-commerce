@@ -1,5 +1,6 @@
 package com.atlascommerce.orders.internal.domain;
 
+import com.atlascommerce.platform.Backoff;
 import com.atlascommerce.platform.BaseEntity;
 import com.atlascommerce.platform.ConflictException;
 import com.atlascommerce.platform.Money;
@@ -13,7 +14,6 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,9 +29,6 @@ import java.util.stream.Collectors;
 @Entity(name = "CustomerOrder")
 @Table(schema = "orders", name = "customer_order")
 public class Order extends BaseEntity {
-
-  private static final Duration SHORTEST_WAIT = Duration.ofMinutes(1);
-  private static final Duration LONGEST_WAIT = Duration.ofHours(1);
 
   @Column(nullable = false, updatable = false)
   private UUID customerId;
@@ -114,18 +111,8 @@ public class Order extends BaseEntity {
     return shippingAddress.equals(address) && getTotal().equals(total);
   }
 
-  /**
-   * Waits half as long as the order has been stuck, between a minute and an hour. So a long outage
-   * does not cause endless requests.
-   */
   public void planNextAttempt(Instant now) {
-    Duration wait = Duration.between(history.getLast().changedAt(), now).dividedBy(2);
-    if (wait.compareTo(SHORTEST_WAIT) < 0) {
-      wait = SHORTEST_WAIT;
-    } else if (wait.compareTo(LONGEST_WAIT) > 0) {
-      wait = LONGEST_WAIT;
-    }
-    nextAttemptAt = now.plus(wait);
+    nextAttemptAt = Backoff.nextAttempt(history.getLast().changedAt(), now);
   }
 
   public void stockReserved(UUID reservationId, Instant reservedUntil) {

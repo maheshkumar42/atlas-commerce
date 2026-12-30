@@ -108,6 +108,12 @@ class AccessRulesTests {
     "GET,  /managed-orders,               ORDER_MANAGER",
     "GET,  /managed-orders/{id},          ORDER_MANAGER",
     "POST, /managed-orders/{id}/cancel,   ORDER_MANAGER",
+    "GET,  /payments,                     PAYMENT_ADMIN",
+    "GET,  /payments/{id},                PAYMENT_ADMIN",
+    "POST, /payments/{id}/refunds,        PAYMENT_ADMIN",
+    "GET,  /payment-reconciliations,      PAYMENT_ADMIN",
+    "GET,  /payment-reconciliations/{id}, PAYMENT_ADMIN",
+    "POST, /payment-reconciliations,      PAYMENT_ADMIN",
   })
   void protectedEndpointsAllowOnlyTheRightRoles(String method, String path, String allowed) {
     assertThat(status(method, path, null)).as("no token").isEqualTo(401);
@@ -138,7 +144,7 @@ class AccessRulesTests {
          "email": "%1$s@example.com", "roles": ["CUSTOMER"], "version": 0,
          "type": "PERCENT", "value": 10, "minimumSubtotal": 0,
          "startsAt": "2026-01-01T00:00:00Z", "endsAt": "2027-01-01T00:00:00Z", "expectedTotal": 1,
-         "paymentToken": "tok_approved",
+         "paymentToken": "tok_approved", "amount": 1,
          "shippingAddress": {"recipient": "Test", "line1": "Test", "city": "Test",
           "postalCode": "1", "country": "US"}}
         """

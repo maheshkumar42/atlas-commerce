@@ -136,7 +136,8 @@ class PasswordApiTests {
     assertThat(reset(forged, NEW)).hasStatus(HttpStatus.UNAUTHORIZED);
     assertThat(reset("nonsense", NEW)).hasStatus(HttpStatus.UNAUTHORIZED);
 
-    jdbc.sql("UPDATE identity.password_reset SET expires_at = now() WHERE user_id = ?::uuid")
+    jdbc.sql(
+            "UPDATE identity.password_reset SET expires_at = now() - interval '1 minute' WHERE user_id = ?::uuid")
         .param(userId)
         .update();
 

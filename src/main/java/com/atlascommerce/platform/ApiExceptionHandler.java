@@ -63,6 +63,12 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     return handleExceptionInternal(exception, body, new HttpHeaders(), status, request);
   }
 
+  @ExceptionHandler(UnavailableException.class)
+  ResponseEntity<Object> handleUnavailable(UnavailableException exception, WebRequest request) {
+    log.warn("Another system does not answer", exception);
+    return problem(exception, HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage(), request);
+  }
+
   @ExceptionHandler(OptimisticLockingFailureException.class)
   ResponseEntity<Object> handleConcurrentUpdate(
       OptimisticLockingFailureException exception, WebRequest request) {

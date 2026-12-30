@@ -1,6 +1,7 @@
 package com.atlascommerce.payments.internal.domain;
 
 import com.atlascommerce.platform.BaseEntity;
+import com.atlascommerce.platform.ConflictException;
 import com.atlascommerce.platform.Money;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
@@ -14,6 +15,7 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -36,9 +38,13 @@ public class Payment extends BaseEntity {
   @Column(length = 100)
   private String token;
 
-  /** The provider's ID for the money it holds. */
+  /** The provider's ID for this payment. */
   @Column(length = 100)
   private String authorizationId;
+
+  /** Includes refunds that have no result yet, so together they never exceed the amount. */
+  @Column(nullable = false)
+  private BigDecimal refundTotal = BigDecimal.ZERO;
 
   @ElementCollection
   @CollectionTable(
@@ -69,9 +75,17 @@ public class Payment extends BaseEntity {
     return new Payment(orderId, amount, PaymentState.VOIDED);
   }
 
+  /** Starts taking the money that is held. A new attempt after a refusal gets a new key. */
+  public void startCapturing() {
+    if (isHoldingMoney()) {
+      moveTo(PaymentState.CAPTURE_PENDING);
+      operations.add(Operation.start(Operation.Type.CAPTURE));
+    }
+  }
+
   /** Starts giving the money back to the customer's card, if some is held. */
   public void startVoiding() {
-    if (state == PaymentState.AUTHORIZED) {
+    if (isHoldingMoney()) {
       moveTo(PaymentState.VOID_PENDING);
       operations.add(Operation.start(Operation.Type.VOID));
     }
@@ -91,6 +105,7 @@ public class Payment extends BaseEntity {
               authorizationId = reference;
               token = null;
             }
+            case CAPTURE -> moveTo(PaymentState.CAPTURED);
             case VOID -> moveTo(PaymentState.VOIDED);
           }
         });
@@ -100,12 +115,47 @@ public class Payment extends BaseEntity {
   public void declined(UUID key, String reason) {
     finish(key, Operation.Result.DECLINED, reason)
         .ifPresent(type -> {
-          if (type != Operation.Type.AUTHORIZE) {
-            throw new IllegalStateException("The provider refused to void payment " + getId());
+          switch (type) {
+            case AUTHORIZE -> {
+              moveTo(PaymentState.DECLINED);
+              token = null;
+            }
+            case CAPTURE -> moveTo(PaymentState.CAPTURE_FAILED);
+            case VOID ->
+                throw new IllegalStateException("The provider refused to void payment " + getId());
           }
-          moveTo(PaymentState.DECLINED);
-          token = null;
         });
+  }
+
+  /** Keeps part of the captured money for a refund, or fails if there is not enough left. */
+  public void requestRefund(Money refund) {
+    if (!isCaptured()) {
+      throw new ConflictException("Only a payment that was captured can be refunded.");
+    }
+    if (getRefundable().isLessThan(refund)) {
+      throw new ConflictException(
+          "The refund is more than what is left of the payment.",
+          Map.of("refundable", getRefundable()));
+    }
+    refundTotal = refundTotal.add(refund.amount());
+  }
+
+  /**
+   * Saves that a refund reached the customer.
+   *
+   * @param allSucceeded the sum of all successful refunds, including this one
+   */
+  public void refundSucceeded(Money allSucceeded) {
+    var next =
+        allSucceeded.equals(getAmount()) ? PaymentState.REFUNDED : PaymentState.PARTIALLY_REFUNDED;
+    if (state != next) {
+      moveTo(next);
+    }
+  }
+
+  /** Makes the money of a refused refund available for another one. */
+  public void refundFailed(Money refund) {
+    refundTotal = refundTotal.subtract(refund.amount());
   }
 
   /** Returns the type of the operation if it was still pending. */
@@ -124,6 +174,14 @@ public class Payment extends BaseEntity {
     this.state = next;
   }
 
+  private boolean isHoldingMoney() {
+    return state == PaymentState.AUTHORIZED || state == PaymentState.CAPTURE_FAILED;
+  }
+
+  private boolean isCaptured() {
+    return state == PaymentState.CAPTURED || state == PaymentState.PARTIALLY_REFUNDED;
+  }
+
   /** The operation whose result we do not know yet. There is never more than one. */
   public Optional<Operation> getPendingOperation() {
     return operations.stream().filter(Operation::isPending).findFirst();
@@ -135,6 +193,15 @@ public class Payment extends BaseEntity {
 
   public Money getAmount() {
     return Money.usd(amount);
+  }
+
+  public Money getRefundTotal() {
+    return Money.usd(refundTotal);
+  }
+
+  /** How much can still be refunded. */
+  public Money getRefundable() {
+    return isCaptured() ? getAmount().minus(getRefundTotal()) : Money.ZERO;
   }
 
   public PaymentState getState() {

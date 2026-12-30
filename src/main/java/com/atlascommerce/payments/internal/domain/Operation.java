@@ -24,6 +24,7 @@ public record Operation(
 
   public enum Type {
     AUTHORIZE,
+    CAPTURE,
     VOID
   }
 

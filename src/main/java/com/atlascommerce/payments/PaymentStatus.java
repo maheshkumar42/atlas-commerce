@@ -4,7 +4,9 @@ package com.atlascommerce.payments;
 public enum PaymentStatus {
   /** The money is held for us. */
   AUTHORIZED,
-  /** The customer's bank said no. No money is held. */
+  /** We have the money. */
+  CAPTURED,
+  /** The provider said no. */
   DECLINED,
   /** The result is not known yet. Ask again later, and never assume that it failed. */
   UNKNOWN,

@@ -55,6 +55,24 @@ class PaymentService implements Payments {
   }
 
   @Override
+  public PaymentStatus capture(UUID orderId) {
+    requireNoTransaction();
+    Payment payment = change(orderId, Payment::startCapturing);
+    if (payment.getState() == PaymentState.CAPTURE_PENDING) {
+      payment = finishPending(payment);
+    }
+    return switch (payment.getState()) {
+      case CAPTURE_PENDING -> PaymentStatus.UNKNOWN;
+      case CAPTURED, PARTIALLY_REFUNDED, REFUNDED -> PaymentStatus.CAPTURED;
+      case CAPTURE_FAILED -> PaymentStatus.DECLINED;
+      case VOID_PENDING, VOIDED -> PaymentStatus.CANCELLED;
+      default ->
+          throw new IllegalStateException(
+              "The payment of order " + orderId + " is " + payment.getState());
+    };
+  }
+
+  @Override
   public boolean cancel(UUID orderId, Money amount) {
     requireNoTransaction();
     Payment payment =
@@ -63,15 +81,13 @@ class PaymentService implements Payments {
       // We can only release the money when we know whether it is held.
       payment = finishPending(payment);
     }
-    if (payment.getState() == PaymentState.AUTHORIZED) {
-      payment = change(orderId, Payment::startVoiding);
-    }
+    payment = change(orderId, Payment::startVoiding);
     if (payment.getState() == PaymentState.VOID_PENDING) {
       payment = finishPending(payment);
     }
     return switch (payment.getState()) {
       case VOIDED, DECLINED -> true;
-      case AUTHORIZATION_PENDING, AUTHORIZED, VOID_PENDING -> false;
+      case AUTHORIZATION_PENDING, VOID_PENDING -> false;
       default ->
           throw new IllegalStateException(
               "The payment of order " + orderId + " is already " + payment.getState());
@@ -86,6 +102,7 @@ class PaymentService implements Payments {
           case AUTHORIZE ->
               provider.authorize(
                   operation.key(), payment.getOrderId(), payment.getAmount(), payment.getToken());
+          case CAPTURE -> provider.capture(operation.key(), payment.getAuthorizationId());
           case VOID -> provider.cancelAuthorization(operation.key(), payment.getAuthorizationId());
         };
     return switch (answer) {
@@ -115,7 +132,8 @@ class PaymentService implements Payments {
 
   private Payment change(UUID orderId, Consumer<Payment> change) {
     return transaction.execute(status -> {
-      Payment payment = payments.findAndLock(orderId).orElseThrow();
+      Payment payment =
+          payments.findAndLock(orderId).orElseThrow(() -> PaymentQueries.notFound(orderId));
       change.accept(payment);
       return withOperations(payment);
     });

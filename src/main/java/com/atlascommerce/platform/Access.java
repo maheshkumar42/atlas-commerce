@@ -11,6 +11,7 @@ public final class Access {
   public static final String SIGNED_IN = "isAuthenticated()";
   public static final String SHOP = "hasAuthority('orders:place')";
   public static final String MANAGE_ORDERS = "hasAuthority('orders:manage')";
+  public static final String MANAGE_PAYMENTS = "hasAuthority('payments:manage')";
   public static final String MANAGE_CATALOG = "hasAuthority('catalog:manage')";
   public static final String READ_STOCK = "hasAuthority('stock:read')";
   public static final String MANAGE_STOCK = "hasAuthority('stock:manage')";
