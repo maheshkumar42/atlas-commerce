@@ -88,13 +88,32 @@ wait for it.
 **Not explained:** in some runs, 1 to 4 of about 2,000 requests got no answer within 25 seconds, in both
 versions. It did not happen in the runs in which we recorded every request.
 
+## When a part does not answer, December 2026
+
+`load-test/outages.py` freezes one part after the other for about 20 seconds. Here are the middle values
+before and after we added circuit breakers, bulkheads and time limits:
+
+| Frozen | Request | Before | After |
+|---|---|---|---|
+| Redis | One product | 0.77 s | 0.01 s |
+| Redis | The list of orders | 0.27 s | 0.01 s |
+| Catalog service | The cart, which fails without it | 2.01 s | 0.01 s |
+| Core | One product, which does not need the core | 9.33 s | 0.01 s |
+| Payment provider | Place an order, which then waits for its payment | 3.08 s | 0.07 s |
+| Database | The cart, which fails without it | 3.02 s | 3.02 s |
+
+- **Why the core made products slow:** 100 requests per second for carts occupied all 200 threads of the
+  gateway. Now at most 100 can wait for one service.
+- **The first requests still wait.** A circuit breaker needs 10 answers or timeouts to notice a problem.
+  When the core froze, about 100 requests waited 20 seconds.
+- **Database:** most requests wait 3 seconds for a connection. New is that a running query ends after
+  10 seconds. Before, the longest request took 20 seconds, until the gateway gave up.
+- **After the repair,** all requests worked again within 10 seconds.
+
 ## Known limits
 
 - **Number of products found:** `totalItems` stops at 1,000, which means "1,000 or more".
-
 - **Deep pages:** skipped products must still be read, so pages stop at 500.
-- **Redis outage:** each product read takes about 0.5 seconds because it waits
-  for two Redis timeouts. A circuit breaker will fix this in Phase 13.
 - **Write cost:** every index makes product changes slightly slower. This suits
   a catalog, which is read far more often than it is changed.
 

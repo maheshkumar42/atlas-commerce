@@ -14,18 +14,21 @@ import org.springframework.web.client.RestClient;
 public class ServiceClients {
 
   private final ObservationRegistry observations;
+  private final Protections protections;
 
-  public ServiceClients(ObservationRegistry observations) {
+  public ServiceClients(ObservationRegistry observations, Protections protections) {
     this.observations = observations;
+    this.protections = protections;
   }
 
   /**
    * Passes on the trace, so that both services appear in it, and the correlation ID, so that their
    * logs belong together.
    *
+   * @param name of the other service, for its circuit breaker
    * @param timeout for connecting, and again for the answer
    */
-  public RestClient.Builder builder(URI service, Duration timeout) {
+  public RestClient.Builder builder(String name, URI service, Duration timeout) {
     var requests =
         new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(timeout).build());
     requests.setReadTimeout(timeout);
@@ -39,6 +42,7 @@ public class ServiceClients {
             request.getHeaders().set(CorrelationIdFilter.HEADER, correlationId);
           }
           return execution.execute(request, body);
-        });
+        })
+        .requestInterceptor(protections.forCallsTo(name));
   }
 }

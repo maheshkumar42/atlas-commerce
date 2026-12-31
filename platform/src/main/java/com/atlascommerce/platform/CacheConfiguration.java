@@ -1,11 +1,14 @@
 package com.atlascommerce.platform;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.cache.autoconfigure.RedisCacheManagerBuilderCustomizer;
 import org.springframework.boot.data.redis.autoconfigure.LettuceClientOptionsBuilderCustomizer;
+import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CachingConfigurer;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.cache.interceptor.CacheErrorHandler;
+import org.springframework.cache.interceptor.CacheResolver;
 import org.springframework.cache.interceptor.LoggingCacheErrorHandler;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -23,6 +26,25 @@ import org.springframework.data.redis.connection.RedisConnectionFactory;
 @ConditionalOnProperty(name = "spring.cache.type", havingValue = "redis")
 @EnableCaching(order = 0)
 class CacheConfiguration implements CachingConfigurer {
+
+  private final ObjectProvider<CacheManager> caches;
+  private final ObjectProvider<Protections> protections;
+
+  /** The caches start very early, so this asks for the others only when it needs them. */
+  CacheConfiguration(ObjectProvider<CacheManager> caches, ObjectProvider<Protections> protections) {
+    this.caches = caches;
+    this.protections = protections;
+  }
+
+  @Override
+  public CacheResolver cacheResolver() {
+    return operation -> {
+      var breaker = protections.getObject().breaker("redis");
+      return operation.getOperation().getCacheNames().stream()
+          .map(name -> new ProtectedCache(caches.getObject().getCache(name), breaker))
+          .toList();
+    };
+  }
 
   /**
    * By default, Spring updates Redis in the background, so a reader could still see an old value

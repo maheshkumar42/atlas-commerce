@@ -51,7 +51,7 @@ class InventoryClient implements StockReservations, StockLevels {
       ServiceTokens tokens) {
     this.http =
         clients
-            .builder(url, timeout)
+            .builder("inventory-service", url, timeout)
             .requestInterceptor(tokens.signIn("stock:reserve", "stock:copy"))
             .build();
   }

@@ -8,6 +8,9 @@ atlas:
       notification-service: test-only-secret
   jobs:
     enabled: false
+  protection:
+    # Tests of errors must not affect each other. Some tests turn it on.
+    enabled: false
 
 # Tests never send metrics or traces, whatever .env says. Otherwise, they would appear in Grafana.
 management:

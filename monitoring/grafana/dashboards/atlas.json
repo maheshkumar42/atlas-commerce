@@ -2375,6 +2375,57 @@
           "sort": "desc"
         }
       }
+    },
+    {
+      "id": 26,
+      "type": "stat",
+      "title": "Systems that we do not call",
+      "description": "They did not answer, so their circuit breaker is open: requests fail at once instead of waiting.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "metrics"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 49,
+        "w": 24,
+        "h": 3
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "metrics"
+          },
+          "expr": "max by (job, name) (resilience4j_circuitbreaker_state{state=~\"open|half_open\"}) > 0",
+          "legendFormat": "{{job}}: {{name}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "None",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#dc3c3d"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "textMode": "name"
+      }
     }
   ],
   "templating": {

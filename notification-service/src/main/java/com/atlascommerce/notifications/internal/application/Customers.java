@@ -28,7 +28,10 @@ class Customers {
       ServiceClients clients,
       ServiceTokens tokens) {
     this.http =
-        clients.builder(url, timeout).requestInterceptor(tokens.signIn("customers:read")).build();
+        clients
+            .builder("identity-service", url, timeout)
+            .requestInterceptor(tokens.signIn("customers:read"))
+            .build();
   }
 
   String getEmail(UUID customerId) {

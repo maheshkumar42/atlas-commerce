@@ -46,7 +46,7 @@ class ShipmentClient implements Shipments {
       ServiceTokens tokens) {
     this.http =
         clients
-            .builder(url, timeout)
+            .builder("fulfillment-service", url, timeout)
             .requestInterceptor(tokens.signIn("shipments:process", "shipments:track"))
             .build();
   }

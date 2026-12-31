@@ -37,40 +37,52 @@ class Routes {
       URI inventoryServiceUrl,
       URI identityServiceUrl) {}
 
+  private final Protections protections;
+
+  Routes(Protections protections) {
+    this.protections = protections;
+  }
+
   @Bean
   RouterFunction<ServerResponse> allRoutes(Settings services) {
     return to(
+            "notification-service",
             services.notificationServiceUrl(),
             path("/api/v1/notifications/**").or(path("/api/v1/services/notifications/**")))
         .and(
             to(
+                "payment-service",
                 services.paymentServiceUrl(),
                 path("/api/v1/payments/**")
                     .or(path("/api/v1/payment-reconciliations/**"))
                     .or(path("/api/v1/services/payments/**"))))
         .and(
             to(
+                "fulfillment-service",
                 services.fulfillmentServiceUrl(),
                 path("/api/v1/shipments/**").or(path("/api/v1/services/fulfillment/**"))))
         .and(
             to(
+                "catalog-service",
                 services.catalogServiceUrl(),
                 path("/api/v1/products/**")
                     .or(path("/api/v1/categories/**"))
                     .or(path("/api/v1/services/catalog/**"))))
         .and(
             to(
+                "inventory-service",
                 services.inventoryServiceUrl(),
                 path("/api/v1/warehouses/**")
                     .or(path("/api/v1/stock/**"))
                     .or(path("/api/v1/services/inventory/**"))))
         .and(
             to(
+                "identity-service",
                 services.identityServiceUrl(),
                 path("/api/v1/auth/**")
                     .or(path("/api/v1/users/**"))
                     .or(path("/api/v1/services/identity/**"))))
-        .and(to(services.coreUrl(), path("/api/v1/**")))
+        .and(to("core", services.coreUrl(), path("/api/v1/**")))
         .and(docs("core", services.coreUrl()))
         .and(docs("notification-service", services.notificationServiceUrl()))
         .and(docs("payment-service", services.paymentServiceUrl()))
@@ -80,9 +92,10 @@ class Routes {
         .and(docs("identity-service", services.identityServiceUrl()));
   }
 
-  private static RouterFunction<ServerResponse> to(URI service, RequestPredicate requests) {
+  private RouterFunction<ServerResponse> to(String name, URI service, RequestPredicate requests) {
     return route()
         .route(requests, http())
+        .filter(protections.forCallsTo(name))
         .before(uri(service))
         // The gateway has already set the same one.
         .after(removeResponseHeader(CorrelationIdFilter.HEADER))

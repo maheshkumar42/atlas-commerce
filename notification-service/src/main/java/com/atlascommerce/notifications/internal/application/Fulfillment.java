@@ -25,7 +25,10 @@ class Fulfillment {
       ServiceClients clients,
       ServiceTokens tokens) {
     this.http =
-        clients.builder(url, timeout).requestInterceptor(tokens.signIn("shipments:track")).build();
+        clients
+            .builder("fulfillment-service", url, timeout)
+            .requestInterceptor(tokens.signIn("shipments:track"))
+            .build();
   }
 
   Parcel getParcel(UUID orderId) {

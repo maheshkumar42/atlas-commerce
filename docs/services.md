@@ -165,6 +165,22 @@ delete. With `--delete`, it deletes the copies for good.
 These scripts and the checks in the migrations stay in the repository, because version 0.3.0 still
 has everything in one database, and needs them to upgrade.
 
+## Calling a system that does not answer
+
+| Rule | Value | Where |
+|---|---|---|
+| Timeout | 2 to 8 seconds. All of them together are shorter than the 20 seconds of the gateway | `application.yaml` of each service |
+| Try again | Once, after about 0.1 seconds. Only if the connection failed, and only if repeating is safe | `ProtectedCalls` |
+| Circuit breaker | After 5 failures in 10 calls, no calls for 10 seconds. Then 3 calls test whether it answers again | `Protections` |
+| Bulkhead | At most 40 requests wait for one system, 100 in the gateway | `Protections` |
+| Database queries | At most 9 seconds, but migrations have no limit | `atlas-platform.yaml` |
+
+No answer, 502, 503 and 504 count as failures. A 500 does not, because it is usually a bug that affects
+only one request. In the gateway, only a missing answer counts.
+
+For callers, a call that we did not make looks like one without an answer. So an order simply waits,
+and a job continues it.
+
 ## If something is down
 
 | What | Effect |

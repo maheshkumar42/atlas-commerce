@@ -40,7 +40,10 @@ class ProductClient implements ProductCatalog {
       ServiceClients clients,
       ServiceTokens tokens) {
     this.http =
-        clients.builder(url, timeout).requestInterceptor(tokens.signIn("products:read")).build();
+        clients
+            .builder("catalog-service", url, timeout)
+            .requestInterceptor(tokens.signIn("products:read"))
+            .build();
   }
 
   @Override

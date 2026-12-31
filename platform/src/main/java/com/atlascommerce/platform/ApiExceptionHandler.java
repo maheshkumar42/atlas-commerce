@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -75,7 +76,8 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
   /** Not 500, because this is no bug, and trying again later helps. */
   @ExceptionHandler({
     CannotCreateTransactionException.class,
-    DataAccessResourceFailureException.class
+    DataAccessResourceFailureException.class,
+    QueryTimeoutException.class
   })
   ResponseEntity<Object> handleNoDatabase(RuntimeException exception, WebRequest request) {
     log.warn("The database does not answer", exception);

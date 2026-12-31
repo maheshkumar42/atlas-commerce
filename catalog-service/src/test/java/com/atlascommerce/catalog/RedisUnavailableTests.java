@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.atlascommerce.CatalogServiceTestConfiguration;
 import com.atlascommerce.platform.Measured;
 import com.jayway.jsonpath.JsonPath;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tags;
 import java.util.List;
 import java.util.UUID;
@@ -23,7 +24,8 @@ import org.testcontainers.containers.GenericContainer;
 
 /** Uses its own application and containers, because it stops Redis. */
 @WithMockUser(authorities = "catalog:manage")
-@SpringBootTest(properties = "spring.application.name=atlas-without-redis")
+@SpringBootTest(
+    properties = {"spring.application.name=atlas-without-redis", "atlas.protection.enabled=true"})
 @AutoConfigureMockMvc
 @DirtiesContext
 @Import(CatalogServiceTestConfiguration.class)
@@ -31,6 +33,7 @@ class RedisUnavailableTests {
 
   @Autowired private MockMvcTester mvc;
   @Autowired private List<Measured> measured;
+  @Autowired private MeterRegistry metrics;
   @Autowired private GenericContainer<?> redisContainer;
 
   @Test
@@ -61,6 +64,18 @@ class RedisUnavailableTests {
         .extractingPath("$.components.redis.status")
         .isEqualTo("DOWN");
     assertThat(measuredRedis()).containsExactly(0);
+
+    for (int i = 0; i < 10; i++) {
+      assertThat(mvc.get().uri(uri)).hasStatusOk();
+    }
+    assertThat(
+            metrics
+                .get("resilience4j.circuitbreaker.state")
+                .tags("name", "redis", "state", "open")
+                .gauge()
+                .value())
+        .as("we stopped asking Redis")
+        .isEqualTo(1);
   }
 
   /** What operators see in Grafana. */

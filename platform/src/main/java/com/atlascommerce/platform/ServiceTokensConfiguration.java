@@ -15,7 +15,7 @@ class ServiceTokensConfiguration {
 
   @Bean
   ServiceTokens serviceTokens(IdentitySettings settings, ServiceClients clients) {
-    var identity = clients.builder(settings.url(), settings.timeout()).build();
+    var identity = clients.builder("identity-service", settings.url(), settings.timeout()).build();
     return permissions ->
         new ServiceSignIn(identity, settings, Set.of(permissions), InstantSource.system());
   }

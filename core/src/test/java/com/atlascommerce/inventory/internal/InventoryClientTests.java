@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 import com.atlascommerce.Contracts;
+import com.atlascommerce.TestProtections;
 import com.atlascommerce.inventory.StockLevel;
 import com.atlascommerce.inventory.StockReservation;
 import com.atlascommerce.platform.ServiceClients;
@@ -67,7 +68,7 @@ class InventoryClientTests {
         new InventoryClient(
             url,
             Duration.ofMillis(500),
-            new ServiceClients(ObservationRegistry.NOOP),
+            new ServiceClients(ObservationRegistry.NOOP, TestProtections.OFF),
             permissions -> (request, body, execution) -> execution.execute(request, body));
   }
 

@@ -109,6 +109,12 @@ Measure how much load Atlas can take, with a separate copy that is deleted after
 ./mvnw package -DskipTests && load-test/run.py
 ```
 
+See what customers notice while a part of Atlas does not answer:
+
+```bash
+load-test/outages.py
+```
+
 To run everything in containers instead:
 
 ```bash

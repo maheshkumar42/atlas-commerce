@@ -49,7 +49,10 @@ class PaymentClient implements Payments {
       ServiceClients clients,
       ServiceTokens tokens) {
     this.http =
-        clients.builder(url, timeout).requestInterceptor(tokens.signIn("payments:process")).build();
+        clients
+            .builder("payment-service", url, timeout)
+            .requestInterceptor(tokens.signIn("payments:process"))
+            .build();
   }
 
   @Override

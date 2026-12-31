@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -58,7 +59,7 @@ class ApiConventionsTests {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"/sample/no-connection", "/sample/lost-connection"})
+  @ValueSource(strings = {"/sample/no-connection", "/sample/lost-connection", "/sample/slow-query"})
   void aDatabaseThatIsDownIsNoBug(String path) {
     assertThat(mvc.get().uri(path))
         .hasStatus(HttpStatus.SERVICE_UNAVAILABLE)
@@ -100,6 +101,11 @@ class ApiConventionsTests {
     @GetMapping("/sample/lost-connection")
     void lostConnection() {
       throw new DataAccessResourceFailureException("secret detail");
+    }
+
+    @GetMapping("/sample/slow-query")
+    void slowQuery() {
+      throw new QueryTimeoutException("secret detail");
     }
 
     @GetMapping("/sample/fail")

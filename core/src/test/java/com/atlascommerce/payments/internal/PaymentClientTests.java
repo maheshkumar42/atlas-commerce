@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
+import com.atlascommerce.TestProtections;
 import com.atlascommerce.payments.PaymentStatus;
 import com.atlascommerce.platform.Money;
 import com.atlascommerce.platform.ServiceClients;
@@ -60,7 +61,7 @@ class PaymentClientTests {
         new PaymentClient(
             url,
             Duration.ofMillis(500),
-            new ServiceClients(ObservationRegistry.NOOP),
+            new ServiceClients(ObservationRegistry.NOOP, TestProtections.OFF),
             permissions -> (request, body, execution) -> execution.execute(request, body));
   }
 

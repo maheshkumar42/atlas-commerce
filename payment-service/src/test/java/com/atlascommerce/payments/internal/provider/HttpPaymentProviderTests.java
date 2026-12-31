@@ -5,8 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import com.atlascommerce.payments.internal.application.PaymentProvider.Unknown;
 import com.atlascommerce.platform.Money;
+import com.atlascommerce.platform.ProtectionSettings;
+import com.atlascommerce.platform.Protections;
 import com.atlascommerce.platform.UnavailableException;
 import com.sun.net.httpserver.HttpServer;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationHandler;
 import io.micrometer.observation.ObservationRegistry;
@@ -29,6 +32,10 @@ import org.springframework.http.client.observation.ClientRequestObservationConte
 /** Checks answers that the simulator never gives. */
 class HttpPaymentProviderTests {
 
+  private static final Protections NO_PROTECTION =
+      new Protections(
+          new ProtectionSettings(false, 10, Duration.ofSeconds(10), 40), new SimpleMeterRegistry());
+
   private HttpServer server;
   private HttpPaymentProvider provider;
 
@@ -39,7 +46,9 @@ class HttpPaymentProviderTests {
     var url = URI.create("http://localhost:" + server.getAddress().getPort());
     provider =
         new HttpPaymentProvider(
-            new ProviderSettings(url, Duration.ofSeconds(3)), ObservationRegistry.NOOP);
+            new ProviderSettings(url, Duration.ofSeconds(3)),
+            ObservationRegistry.NOOP,
+            NO_PROTECTION);
   }
 
   @AfterEach
@@ -64,6 +73,26 @@ class HttpPaymentProviderTests {
   }
 
   @Test
+  void customersDoNotWaitForAProviderThatIsDown() {
+    var settings = new ProtectionSettings(true, 4, Duration.ofMinutes(1), 40);
+    provider =
+        new HttpPaymentProvider(
+            new ProviderSettings(
+                URI.create("http://localhost:" + server.getAddress().getPort()),
+                Duration.ofSeconds(3)),
+            ObservationRegistry.NOOP,
+            new Protections(settings, new SimpleMeterRegistry()));
+    answer(503, "{}");
+    for (int i = 0; i < 4; i++) {
+      authorize();
+    }
+    server.removeContext("/");
+    answer(200, "{\"status\": \"APPROVED\", \"id\": \"auth_1\"}");
+
+    assertThat(authorize()).as("we did not ask, so we never guess").isEqualTo(new Unknown());
+  }
+
+  @Test
   void refusesIncompleteRecords() {
     answer(200, "[{\"id\": \"auth_1\", \"amount\": 5, \"state\": \"HELD\"}]");
 
@@ -85,7 +114,8 @@ class HttpPaymentProviderTests {
     observations.observationConfig().observationHandler(new AddsTrace());
     var url = URI.create("http://localhost:" + server.getAddress().getPort());
     provider =
-        new HttpPaymentProvider(new ProviderSettings(url, Duration.ofSeconds(3)), observations);
+        new HttpPaymentProvider(
+            new ProviderSettings(url, Duration.ofSeconds(3)), observations, NO_PROTECTION);
 
     authorize();
 

@@ -2,6 +2,7 @@ package com.atlascommerce.payments.internal.provider;
 
 import com.atlascommerce.payments.internal.application.PaymentProvider;
 import com.atlascommerce.platform.Money;
+import com.atlascommerce.platform.Protections;
 import com.atlascommerce.platform.UnavailableException;
 import io.micrometer.observation.ObservationRegistry;
 import java.net.http.HttpClient;
@@ -35,7 +36,8 @@ class HttpPaymentProvider implements PaymentProvider {
 
   private final RestClient http;
 
-  HttpPaymentProvider(ProviderSettings settings, ObservationRegistry observations) {
+  HttpPaymentProvider(
+      ProviderSettings settings, ObservationRegistry observations, Protections protections) {
     var client = HttpClient.newBuilder().connectTimeout(settings.timeout()).build();
     var requests = new JdkClientHttpRequestFactory(client);
     requests.setReadTimeout(settings.timeout());
@@ -50,6 +52,7 @@ class HttpPaymentProvider implements PaymentProvider {
               request.getHeaders().remove("tracestate");
               return execution.execute(request, body);
             })
+            .requestInterceptor(protections.forCallsTo("payment-provider"))
             .build();
   }
 

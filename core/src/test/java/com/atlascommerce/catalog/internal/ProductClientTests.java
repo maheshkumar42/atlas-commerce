@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 import com.atlascommerce.Contracts;
+import com.atlascommerce.TestProtections;
 import com.atlascommerce.catalog.CatalogProduct;
 import com.atlascommerce.platform.Money;
 import com.atlascommerce.platform.ServiceClients;
@@ -62,7 +63,7 @@ class ProductClientTests {
         new ProductClient(
             url,
             Duration.ofMillis(500),
-            new ServiceClients(ObservationRegistry.NOOP),
+            new ServiceClients(ObservationRegistry.NOOP, TestProtections.OFF),
             permissions -> (request, body, execution) -> execution.execute(request, body));
   }
 

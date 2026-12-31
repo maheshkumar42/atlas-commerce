@@ -42,8 +42,10 @@ was asleep.
 1. The chart **Failed requests** shows which services fail. The one that is deepest is the cause: the
    gateway and the core only pass on errors of others.
 2. Find examples in Grafana with `{ status = error }`.
-3. 503 means that a service is down, 504 that it is too slow, and 500 that we have a bug.
-4. If it started with a new version, go back to the old one first, and look for the bug later.
+3. The panel **Systems that we do not call**, at the bottom, shows who stopped calling whom. That system
+   is the problem. After the repair, calls start again by themselves within about 10 seconds.
+4. 503 means that a service is down, 504 that it is too slow, and 500 that we have a bug.
+5. If it started with a new version, go back to the old one first, and look for the bug later.
 
 ## RequestsSlow
 
@@ -62,7 +64,7 @@ was asleep.
 |---|---|---|
 | `db` | Everything that needs this service fails | It works again at once |
 | `kafka` | Nothing. Emails and reports are late | Events wait in the outbox, and are sent |
-| `redis` | Nothing. Products are a little slower, and the gateway does not limit requests | It works again at once |
+| `redis` | Almost nothing. The gateway does not limit requests | It works again at once |
 | `mail` | Emails are late | They are sent for up to a day |
 
 1. If only one service complains, its network or password is wrong. If all complain, the system itself

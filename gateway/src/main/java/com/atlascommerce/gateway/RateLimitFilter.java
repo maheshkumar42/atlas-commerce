@@ -1,5 +1,7 @@
 package com.atlascommerce.gateway;
 
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -58,16 +60,19 @@ class RateLimitFilter extends OncePerRequestFilter {
 
   private final StringRedisTemplate redis;
   private final HandlerExceptionResolver errors;
+  private final CircuitBreaker breaker;
   private final int requestsPerMinute;
   private final int authRequestsPerMinute;
 
   RateLimitFilter(
       StringRedisTemplate redis,
       @Qualifier("handlerExceptionResolver") HandlerExceptionResolver errors,
+      Protections protections,
       @Value("${atlas.rate-limit.requests-per-minute}") int requestsPerMinute,
       @Value("${atlas.rate-limit.auth-requests-per-minute}") int authRequestsPerMinute) {
     this.redis = redis;
     this.errors = errors;
+    this.breaker = protections.breaker("redis");
     this.requestsPerMinute = requestsPerMinute;
     this.authRequestsPerMinute = authRequestsPerMinute;
   }
@@ -97,7 +102,10 @@ class RateLimitFilter extends OncePerRequestFilter {
 
   private long count(String key) {
     try {
-      return redis.execute(COUNT, List.of(key));
+      // While Redis is down, requests do not wait for it.
+      return breaker.executeSupplier(() -> redis.execute(COUNT, List.of(key)));
+    } catch (CallNotPermittedException e) {
+      return 0;
     } catch (DataAccessException e) {
       log.warn("Rate limiting is off, because Redis failed: {}", e.getMessage());
       return 0;

@@ -8,6 +8,15 @@ spring:
       maximum-pool-size: 10
       # Fail quickly when every connection is busy, instead of making requests queue.
       connection-timeout: 3000
+      # A connection that was not used for a moment is checked first. This must be shorter.
+      validation-timeout: 1000
+      # Without these, a query waits forever if the database is frozen or the network is cut. The
+      # gateway gives up after 20 seconds, and we want to give a better answer before that.
+      data-source-properties:
+        connectTimeout: 3
+        # Seconds without any answer. The database itself ends a query a little earlier.
+        socketTimeout: 10
+        options: -c statement_timeout=9s
   flyway:
     # Without this, Flyway would look for its history in a schema with the name of the user, once
     # there is one, and the second start would fail.

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import com.atlascommerce.Contracts;
+import com.atlascommerce.TestProtections;
 import com.sun.net.httpserver.HttpServer;
 import io.micrometer.observation.ObservationRegistry;
 import java.io.IOException;
@@ -67,11 +68,11 @@ class ServiceSignInTests {
     server.start();
     var url = URI.create("http://localhost:" + server.getAddress().getPort());
     var settings = new IdentitySettings(url, "core", "secret", Duration.ofSeconds(5));
-    var clients = new ServiceClients(ObservationRegistry.NOOP);
-    var identity = clients.builder(url, settings.timeout()).build();
+    var clients = new ServiceClients(ObservationRegistry.NOOP, TestProtections.OFF);
+    var identity = clients.builder("identity-service", url, settings.timeout()).build();
     client =
         clients
-            .builder(url, settings.timeout())
+            .builder("identity-service", url, settings.timeout())
             .requestInterceptor(
                 new ServiceSignIn(identity, settings, Set.of("products:read"), () -> now))
             .build();

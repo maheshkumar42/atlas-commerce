@@ -694,3 +694,20 @@ and link to its replacement.
   from each other. Keeping the exact number of products: nobody needs to know that there are 27,143 shirts.
 - **Consequences:** Clients cannot show the exact number of a large result. Everything runs on one
   computer, so the numbers only compare versions. We tried a larger connection pool, and dropped it.
+
+## ADR-058: One broken part must not make the others slow
+
+- **Status:** Accepted
+- **Context:** A part that is frozen is worse than one that has stopped. Every request waits for it until
+  the timeout, and soon all threads wait, also those that customers need for something else.
+- **Decision:** Every call to another service, the payment provider or Redis has a timeout, a circuit
+  breaker and a bulkhead. After 5 failures in 10 calls, we do not call the system for 10 seconds. At
+  most 40 requests of a service can wait for one system, and 100 in the gateway. We repeat a call once
+  if the connection fails, but never after a timeout. A query may take 9 seconds.
+- **Alternatives:** Resilience4j annotations on each method. They are easy to forget and invisible in
+  tests; ours is part of every HTTP client. More retries: they give a slow system even more work, and
+  the jobs already repeat what matters. A service mesh, which would need Kubernetes.
+- **Consequences:** After an outage, it takes up to 10 seconds longer until requests work again. Each copy
+  of a service learns about an outage by itself. The breaker knows only the system, not the request: if
+  one slow kind of request fails often enough, the others to the same system stop too. Rebuilding a
+  read model fails if a single one of its queries takes longer than 9 seconds.

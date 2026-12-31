@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
+import com.atlascommerce.TestProtections;
 import com.atlascommerce.fulfillment.DeliveryAddress;
 import com.atlascommerce.fulfillment.ShipmentItem;
 import com.atlascommerce.fulfillment.ShipmentRequest;
@@ -60,7 +61,7 @@ class ShipmentClientTests {
         new ShipmentClient(
             url,
             Duration.ofMillis(500),
-            new ServiceClients(ObservationRegistry.NOOP),
+            new ServiceClients(ObservationRegistry.NOOP, TestProtections.OFF),
             permissions -> (request, body, execution) -> execution.execute(request, body));
   }
 

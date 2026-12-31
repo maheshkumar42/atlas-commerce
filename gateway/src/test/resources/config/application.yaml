@@ -1,4 +1,8 @@
 # Only for automated tests.
+atlas:
+  protection:
+    # Tests of errors must not affect each other. One test turns it on.
+    enabled: false
 
 # Tests never send metrics or traces, whatever .env says. Otherwise, they would appear in Grafana.
 management:

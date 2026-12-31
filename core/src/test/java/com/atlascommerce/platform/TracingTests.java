@@ -175,6 +175,7 @@ class TracingTests {
       var client =
           clients
               .builder(
+                  "test",
                   URI.create("http://localhost:" + service.getAddress().getPort()),
                   Duration.ofSeconds(5))
               .build();
