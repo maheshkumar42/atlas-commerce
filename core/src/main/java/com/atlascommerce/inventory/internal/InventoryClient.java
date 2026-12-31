@@ -1,11 +1,11 @@
 package com.atlascommerce.inventory.internal;
 
-import com.atlascommerce.identity.ServiceTokens;
 import com.atlascommerce.inventory.StockLevel;
 import com.atlascommerce.inventory.StockLevels;
 import com.atlascommerce.inventory.StockReservation;
 import com.atlascommerce.inventory.StockReservations;
 import com.atlascommerce.platform.ServiceClients;
+import com.atlascommerce.platform.ServiceTokens;
 import com.atlascommerce.platform.UnavailableException;
 import java.net.URI;
 import java.time.Duration;
@@ -32,9 +32,6 @@ import org.springframework.web.client.RestClient;
 @Component
 class InventoryClient implements StockReservations, StockLevels {
 
-  private static final String RESERVE = "stock:reserve";
-  private static final String COPY = "stock:copy";
-
   private record Item(String sku, int quantity) {}
 
   private record Request(List<Item> items) {}
@@ -46,14 +43,15 @@ class InventoryClient implements StockReservations, StockLevels {
   private record Levels(List<StockLevel> levels) {}
 
   private final RestClient http;
-  private final ServiceTokens tokens;
 
   InventoryClient(
       @Value("${atlas.inventory-service.url}") URI url,
       @Value("${atlas.inventory-service.timeout}") Duration timeout,
       ServiceTokens tokens) {
-    this.http = ServiceClients.builder(url, timeout).build();
-    this.tokens = tokens;
+    this.http =
+        ServiceClients.builder(url, timeout)
+            .requestInterceptor(tokens.signIn("stock:reserve", "stock:copy"))
+            .build();
   }
 
   @Override
@@ -64,7 +62,7 @@ class InventoryClient implements StockReservations, StockLevels {
             .toList();
     var result =
         ask(() ->
-            prepare(HttpMethod.PUT, RESERVE, "/internal/v1/orders/{id}/reservation", orderId)
+            prepare(HttpMethod.PUT, "/internal/v1/orders/{id}/reservation", orderId)
                 .body(new Request(items))
                 .retrieve()
                 .requiredBody(Result.class));
@@ -77,7 +75,7 @@ class InventoryClient implements StockReservations, StockLevels {
   @Override
   public StockReservation get(UUID reservationId) {
     return ask(() ->
-        prepare(HttpMethod.GET, RESERVE, "/internal/v1/reservations/{id}", reservationId)
+        prepare(HttpMethod.GET, "/internal/v1/reservations/{id}", reservationId)
             .retrieve()
             .requiredBody(StockReservation.class));
   }
@@ -104,10 +102,9 @@ class InventoryClient implements StockReservations, StockLevels {
     String path = "/internal/v1/stock-levels?limit={limit}";
     var request =
         afterSku == null
-            ? prepare(HttpMethod.GET, COPY, path, limit)
+            ? prepare(HttpMethod.GET, path, limit)
             : prepare(
                 HttpMethod.GET,
-                COPY,
                 path + "&afterSku={sku}&afterWarehouseId={warehouse}",
                 limit,
                 afterSku,
@@ -116,15 +113,11 @@ class InventoryClient implements StockReservations, StockLevels {
   }
 
   private RestClient.RequestBodySpec change(UUID reservationId, String action) {
-    return prepare(
-        HttpMethod.POST, RESERVE, "/internal/v1/reservations/{id}/" + action, reservationId);
+    return prepare(HttpMethod.POST, "/internal/v1/reservations/{id}/" + action, reservationId);
   }
 
-  private RestClient.RequestBodySpec prepare(
-      HttpMethod method, String permission, String path, Object... variables) {
-    return http.method(method)
-        .uri(path, variables)
-        .headers(headers -> headers.setBearerAuth(tokens.create(permission)));
+  private RestClient.RequestBodySpec prepare(HttpMethod method, String path, Object... variables) {
+    return http.method(method).uri(path, variables);
   }
 
   private static <T> T ask(Supplier<T> request) {

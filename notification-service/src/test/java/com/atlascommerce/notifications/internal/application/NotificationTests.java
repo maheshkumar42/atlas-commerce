@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
 import com.atlascommerce.Contracts;
-import com.atlascommerce.FakeCore;
 import com.atlascommerce.FakeMailSender;
+import com.atlascommerce.FakeServices;
 import com.atlascommerce.ServiceTestConfiguration;
 import com.atlascommerce.notifications.internal.domain.Notification;
 import com.atlascommerce.notifications.internal.domain.Notification.State;
@@ -38,7 +38,8 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * From an event to the inbox of the customer, also while the mail server or the core is down.
+ * From an event to the inbox of the customer, also while the mail server or another service is
+ * down.
  *
  * <p>All events come from the folder "contracts", so we can read what the core really sends.
  */
@@ -53,7 +54,7 @@ class NotificationTests {
   @Autowired private NotificationRepository notifications;
   @Autowired private TransactionTemplate transaction;
   @Autowired private EventInbox inbox;
-  @Autowired private FakeCore core;
+  @Autowired private FakeServices services;
   @Autowired private FakeMailSender mail;
   @Autowired private MockMvcTester mvc;
   @Autowired private AuditLog audit;
@@ -66,14 +67,14 @@ class NotificationTests {
   @BeforeEach
   void startWithOneCustomer() {
     jdbc.sql("DELETE FROM notifications.notification").update();
-    core.addCustomer(customer, email);
+    services.addCustomer(customer, email);
   }
 
   @AfterEach
   void repairEverything() {
     mail.setBroken(false);
-    core.setBroken(false);
-    core.setRejectingTokens(false);
+    services.setBroken(false);
+    services.setRejectingTokens(false);
   }
 
   @Test
@@ -248,14 +249,14 @@ class NotificationTests {
   }
 
   @Test
-  void waitsWhileTheCoreIsDown() throws Exception {
+  void waitsWhileTheIdentityServiceIsDown() throws Exception {
     receive("order.placed.v1", Instant.now());
     receive("order.confirmed.v1", Instant.now());
-    core.setBroken(true);
+    services.setBroken(true);
     sender.sendDue();
     assertThat(find(State.PENDING)).hasSize(1);
 
-    core.setBroken(false);
+    services.setBroken(false);
     makeDue();
     sender.sendDue();
 
@@ -268,19 +269,21 @@ class NotificationTests {
     for (int i = 0; i < 3; i++) {
       receive("payment.refunded.v1", Instant.now());
     }
-    int before = core.signIns();
+    int before = services.signIns();
     sender.sendDue();
-    assertThat(core.signIns()).isLessThanOrEqualTo(before + 1);
+    assertThat(services.signIns())
+        .as("one for each service it asks")
+        .isLessThanOrEqualTo(before + 2);
 
-    core.setRejectingTokens(true);
+    services.setRejectingTokens(true);
     receive("shipment.delivered.v1", Instant.now());
     sender.sendDue();
-    core.setRejectingTokens(false);
+    services.setRejectingTokens(false);
     makeDue();
-    before = core.signIns();
+    before = services.signIns();
     sender.sendDue();
 
-    assertThat(core.signIns()).isEqualTo(before + 1);
+    assertThat(services.signIns()).isEqualTo(before + 1);
     assertThat(find(State.SENT)).hasSize(4);
   }
 

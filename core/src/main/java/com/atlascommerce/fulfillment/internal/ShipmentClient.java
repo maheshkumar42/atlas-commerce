@@ -5,8 +5,8 @@ import com.atlascommerce.fulfillment.ShipmentItem;
 import com.atlascommerce.fulfillment.ShipmentRequest;
 import com.atlascommerce.fulfillment.ShipmentTracking;
 import com.atlascommerce.fulfillment.Shipments;
-import com.atlascommerce.identity.ServiceTokens;
 import com.atlascommerce.platform.ServiceClients;
+import com.atlascommerce.platform.ServiceTokens;
 import com.atlascommerce.platform.UnavailableException;
 import java.net.URI;
 import java.time.Duration;
@@ -38,24 +38,22 @@ class ShipmentClient implements Shipments {
   private record Request(UUID warehouseId, List<ShipmentItem> items, DeliveryAddress address) {}
 
   private final RestClient http;
-  private final ServiceTokens tokens;
 
   ShipmentClient(
       @Value("${atlas.fulfillment-service.url}") URI url,
       @Value("${atlas.fulfillment-service.timeout}") Duration timeout,
       ServiceTokens tokens) {
-    this.http = ServiceClients.builder(url, timeout).build();
-    this.tokens = tokens;
+    this.http =
+        ServiceClients.builder(url, timeout)
+            .requestInterceptor(tokens.signIn("shipments:process", "shipments:track"))
+            .build();
   }
 
   @Override
   public void request(ShipmentRequest request) {
     var body = new Request(request.warehouseId(), request.items(), request.address());
     ask(() ->
-        prepare(HttpMethod.PUT, "", request.orderId(), "shipments:process")
-            .body(body)
-            .retrieve()
-            .toBodilessEntity());
+        prepare(HttpMethod.PUT, "", request.orderId()).body(body).retrieve().toBodilessEntity());
   }
 
   @Override
@@ -73,7 +71,7 @@ class ShipmentClient implements Shipments {
     try {
       return Optional.of(
           ask(() ->
-              prepare(HttpMethod.GET, "", orderId, "shipments:track")
+              prepare(HttpMethod.GET, "", orderId)
                   .retrieve()
                   .requiredBody(ShipmentTracking.class)));
     } catch (HttpClientErrorException.NotFound e) {
@@ -82,17 +80,11 @@ class ShipmentClient implements Shipments {
   }
 
   private void post(UUID orderId, String action) {
-    ask(() ->
-        prepare(HttpMethod.POST, action, orderId, "shipments:process")
-            .retrieve()
-            .toBodilessEntity());
+    ask(() -> prepare(HttpMethod.POST, action, orderId).retrieve().toBodilessEntity());
   }
 
-  private RestClient.RequestBodySpec prepare(
-      HttpMethod method, String action, UUID orderId, String permission) {
-    return http.method(method)
-        .uri(PATH + action, orderId)
-        .headers(headers -> headers.setBearerAuth(tokens.create(permission)));
+  private RestClient.RequestBodySpec prepare(HttpMethod method, String action, UUID orderId) {
+    return http.method(method).uri(PATH + action, orderId);
   }
 
   private static <T> T ask(Supplier<T> request) {

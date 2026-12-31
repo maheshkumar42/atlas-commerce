@@ -1,10 +1,10 @@
 package com.atlascommerce.payments.internal;
 
-import com.atlascommerce.identity.ServiceTokens;
 import com.atlascommerce.payments.PaymentStatus;
 import com.atlascommerce.payments.Payments;
 import com.atlascommerce.platform.Money;
 import com.atlascommerce.platform.ServiceClients;
+import com.atlascommerce.platform.ServiceTokens;
 import java.net.URI;
 import java.time.Duration;
 import java.util.Optional;
@@ -49,10 +49,7 @@ class PaymentClient implements Payments {
       ServiceTokens tokens) {
     this.http =
         ServiceClients.builder(url, timeout)
-            .requestInterceptor((request, body, execution) -> {
-              request.getHeaders().setBearerAuth(tokens.create("payments:process"));
-              return execution.execute(request, body);
-            })
+            .requestInterceptor(tokens.signIn("payments:process"))
             .build();
   }
 

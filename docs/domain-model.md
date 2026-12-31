@@ -52,7 +52,8 @@ flowchart TD
 - `notifications` is also a service of its own. It asks `identity` for the email address and `fulfillment` for the tracking
   number when it sends an email, so it stores neither.
 - `reporting` copies the stock numbers every 5 minutes instead of reading events.
-- `identity` supplies the authenticated user through the security layer.
+- `identity` is also a service of its own. It signs the access tokens, and every other service checks
+  them with its public key.
 
 ## Important aggregates
 

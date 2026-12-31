@@ -26,7 +26,7 @@ atlas:
   service-path: /api/v1/services/payments
   security:
     # The public key can check access tokens, but not create them.
-    key-url: ${CORE_URL:http://localhost:8082}/.well-known/jwks.json
+    key-url: ${IDENTITY_SERVICE_URL:http://localhost:8087}/.well-known/jwks.json
   payment-provider:
     url: ${PAYMENT_PROVIDER_URL:http://localhost:8090}
     # After this time, the result of a request is unknown, and we ask again later.

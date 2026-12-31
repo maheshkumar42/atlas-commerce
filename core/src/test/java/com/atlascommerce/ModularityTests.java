@@ -13,7 +13,6 @@ class ModularityTests {
   void allModulesAreDetected() {
     assertThat(modules.stream().map(module -> module.getIdentifier().toString()))
         .containsExactlyInAnyOrder(
-            "identity",
             "catalog",
             "inventory",
             "cart",

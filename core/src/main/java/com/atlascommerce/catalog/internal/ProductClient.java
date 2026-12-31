@@ -2,8 +2,8 @@ package com.atlascommerce.catalog.internal;
 
 import com.atlascommerce.catalog.CatalogProduct;
 import com.atlascommerce.catalog.ProductCatalog;
-import com.atlascommerce.identity.ServiceTokens;
 import com.atlascommerce.platform.ServiceClients;
+import com.atlascommerce.platform.ServiceTokens;
 import com.atlascommerce.platform.UnavailableException;
 import java.net.URI;
 import java.time.Duration;
@@ -33,14 +33,15 @@ class ProductClient implements ProductCatalog {
   private record Products(List<CatalogProduct> products) {}
 
   private final RestClient http;
-  private final ServiceTokens tokens;
 
   ProductClient(
       @Value("${atlas.catalog-service.url}") URI url,
       @Value("${atlas.catalog-service.timeout}") Duration timeout,
       ServiceTokens tokens) {
-    this.http = ServiceClients.builder(url, timeout).build();
-    this.tokens = tokens;
+    this.http =
+        ServiceClients.builder(url, timeout)
+            .requestInterceptor(tokens.signIn("products:read"))
+            .build();
   }
 
   @Override
@@ -55,7 +56,6 @@ class ProductClient implements ProductCatalog {
       return http
           .get()
           .uri(uri -> address(uri, skus))
-          .headers(headers -> headers.setBearerAuth(tokens.create("products:read")))
           .retrieve()
           .requiredBody(Products.class)
           .products()

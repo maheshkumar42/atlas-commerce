@@ -104,6 +104,7 @@ services:
       FULFILLMENT_SERVICE_URL: http://fulfillment-service:8080
       CATALOG_SERVICE_URL: http://catalog-service:8080
       INVENTORY_SERVICE_URL: http://inventory-service:8080
+      IDENTITY_SERVICE_URL: http://identity-service:8080
     ports:
       - "127.0.0.1:8080:8080"
 
@@ -120,17 +121,15 @@ services:
       SPRING_PROFILES_ACTIVE: prod
       DB_URL: jdbc:postgresql://postgres:5432/atlas
       DB_USERNAME: ${DB_USERNAME}
-      MAIL_HOST: mail
       KAFKA_SERVERS: kafka:19092
       PAYMENT_SERVICE_URL: http://payment-service:8080
       FULFILLMENT_SERVICE_URL: http://fulfillment-service:8080
       CATALOG_SERVICE_URL: http://catalog-service:8080
       INVENTORY_SERVICE_URL: http://inventory-service:8080
-      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
-    secrets: [DB_PASSWORD, JWT_PRIVATE_KEY, NOTIFICATION_SERVICE_SECRET]
+      IDENTITY_SERVICE_URL: http://identity-service:8080
+    secrets: [DB_PASSWORD, CORE_SERVICE_SECRET]
 
-  # Does not wait for the core. While the core is down, emails wait.
+  # Does not wait for the others. While one of them is down, emails wait.
   notification-service:
     build:
       context: .
@@ -145,7 +144,7 @@ services:
       NOTIFICATION_DB_URL: jdbc:postgresql://postgres:5432/notifications
       MAIL_HOST: mail
       KAFKA_SERVERS: kafka:19092
-      CORE_URL: http://core:8080
+      IDENTITY_SERVICE_URL: http://identity-service:8080
       FULFILLMENT_SERVICE_URL: http://fulfillment-service:8080
     secrets: [DB_PASSWORD, NOTIFICATION_SERVICE_SECRET]
 
@@ -162,7 +161,7 @@ services:
       SPRING_PROFILES_ACTIVE: prod
       PAYMENT_DB_URL: jdbc:postgresql://postgres:5432/payments
       KAFKA_SERVERS: kafka:19092
-      CORE_URL: http://core:8080
+      IDENTITY_SERVICE_URL: http://identity-service:8080
       PAYMENT_PROVIDER_URL: http://payment-simulator:8090
     secrets: [DB_PASSWORD]
 
@@ -179,7 +178,7 @@ services:
       SPRING_PROFILES_ACTIVE: prod
       FULFILLMENT_DB_URL: jdbc:postgresql://postgres:5432/fulfillment
       KAFKA_SERVERS: kafka:19092
-      CORE_URL: http://core:8080
+      IDENTITY_SERVICE_URL: http://identity-service:8080
     secrets: [DB_PASSWORD]
 
   catalog-service:
@@ -196,7 +195,7 @@ services:
       CATALOG_DB_URL: jdbc:postgresql://postgres:5432/catalog
       REDIS_HOST: redis
       KAFKA_SERVERS: kafka:19092
-      CORE_URL: http://core:8080
+      IDENTITY_SERVICE_URL: http://identity-service:8080
     secrets: [DB_PASSWORD]
 
   inventory-service:
@@ -212,8 +211,27 @@ services:
       SPRING_PROFILES_ACTIVE: prod
       INVENTORY_DB_URL: jdbc:postgresql://postgres:5432/inventory
       KAFKA_SERVERS: kafka:19092
-      CORE_URL: http://core:8080
+      IDENTITY_SERVICE_URL: http://identity-service:8080
     secrets: [DB_PASSWORD]
+
+  # The only one that can create access tokens. The others check them with its public key.
+  identity-service:
+    build:
+      context: .
+      args:
+        SERVICE: identity-service
+    profiles: [app]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      IDENTITY_DB_URL: jdbc:postgresql://postgres:5432/identity
+      MAIL_HOST: mail
+      KAFKA_SERVERS: kafka:19092
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    secrets: [DB_PASSWORD, JWT_PRIVATE_KEY, CORE_SERVICE_SECRET, NOTIFICATION_SERVICE_SECRET]
 
 # Containers get these as files in /run/secrets, so "docker inspect" does not show them.
 secrets:
@@ -221,6 +239,8 @@ secrets:
     environment: DB_PASSWORD
   JWT_PRIVATE_KEY:
     environment: JWT_PRIVATE_KEY
+  CORE_SERVICE_SECRET:
+    environment: CORE_SERVICE_SECRET
   NOTIFICATION_SERVICE_SECRET:
     environment: NOTIFICATION_SERVICE_SECRET
 

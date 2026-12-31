@@ -1,0 +1,15 @@
+{
+  "method": "POST",
+  "path": "/internal/v1/service-tokens",
+  "request": {
+    "service": "notification-service",
+    "secret": "test-only-secret",
+    "permissions": [
+      "customers:read"
+    ]
+  },
+  "answer": {
+    "accessToken": "header.claims.signature",
+    "expiresInSeconds": 600
+  }
+}

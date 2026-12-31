@@ -14,9 +14,9 @@ case $service in
   payments) topic=atlas.payments ;;
   fulfillment) topic=atlas.shipments ;;
   # They have no events.
-  catalog | inventory) topic= ;;
+  catalog | inventory | identity) topic= ;;
   *)
-    echo "Usage: $0 payments|fulfillment|catalog|inventory" >&2
+    echo "Usage: $0 payments|fulfillment|catalog|inventory|identity" >&2
     exit 1
     ;;
 esac
@@ -54,6 +54,20 @@ docker compose exec -T -e SERVICE="$service" -e TOPIC="$topic" postgres bash -eu
   copied=$(new -c "SELECT obj_description(to_regnamespace(\$\$$SERVICE\$\$), \$\$pg_namespace\$\$)")
   if [ "$copied" != "Copied from the core" ]; then
     {
+      # At its first start, the new service created the first administrator. The core has that
+      # account too. If there is more, somebody used the new service, and the numbers will differ.
+      if [ "$SERVICE" = identity ]; then
+        echo "DO \$check\$ BEGIN
+          IF (SELECT count(*) FROM identity.user_account) = 1
+              AND EXISTS (SELECT 1 FROM identity.user_role WHERE role = \$\$SYSTEM_ADMIN\$\$) THEN
+            DELETE FROM identity.login_session;
+            DELETE FROM identity.password_reset;
+            DELETE FROM identity.login_attempt;
+            DELETE FROM identity.user_role;
+            DELETE FROM identity.user_account;
+          END IF;
+        END \$check\$;"
+      fi
       pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --data-only --column-inserts \
           --rows-per-insert 1000 --schema "$SERVICE" || echo "SELECT \$\$The dump failed\$\$::int;"
       for table in $tables; do

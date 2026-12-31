@@ -2,11 +2,11 @@ package com.atlascommerce.notifications.internal.application;
 
 import com.atlascommerce.notifications.internal.domain.Parcel;
 import com.atlascommerce.platform.ServiceClients;
+import com.atlascommerce.platform.ServiceTokens;
 import java.net.URI;
 import java.time.Duration;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.client.ClientHttpRequestInterceptor;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -22,8 +22,11 @@ class Fulfillment {
   Fulfillment(
       @Value("${atlas.fulfillment-service.url}") URI url,
       @Value("${atlas.fulfillment-service.timeout}") Duration timeout,
-      ClientHttpRequestInterceptor serviceSignIn) {
-    this.http = ServiceClients.builder(url, timeout).requestInterceptor(serviceSignIn).build();
+      ServiceTokens tokens) {
+    this.http =
+        ServiceClients.builder(url, timeout)
+            .requestInterceptor(tokens.signIn("shipments:track"))
+            .build();
   }
 
   Parcel getParcel(UUID orderId) {

@@ -609,3 +609,27 @@ and link to its replacement.
   reports only need the newest numbers.
 - **Consequences:** The reports stay up to 5 minutes old, as before. While the inventory service is
   down, they keep the last numbers.
+
+## ADR-051: The core signs in like every other service
+
+- **Status:** Accepted. Replaces the part of ADR-040 that says the core signs tokens
+- **Context:** The core had the private key and created its own tokens. Whoever has this key can
+  pretend to be any user.
+- **Decision:** Only the identity service has the key. The core has a name and a secret. When it
+  signs in, it says which permissions it needs, and it has one token for each service it calls.
+- **Alternatives:** One token with all permissions of the core. Then a broken catalog service could
+  take that token and capture payments.
+- **Consequences:** One more secret, `CORE_SERVICE_SECRET`. A stolen secret of the core cannot create
+  tokens for people.
+
+## ADR-052: A short outage of the identity service must not matter
+
+- **Status:** Accepted
+- **Context:** Every request needs a token that somebody checks, and every call between services
+  needs one too. Without care, one restart would stop everything.
+- **Decision:** Services renew their tokens when half of the time is over, and use the old one if
+  that fails. They keep the last public key for an hour while they cannot load it.
+- **Alternatives:** Asking the identity service about each token. Roles would change at once, but
+  every request would be slower and would need it.
+- **Consequences:** A key that was taken back during an outage still works for up to an hour. After
+  4 minutes without the identity service, calls between services can start to fail, and orders wait.

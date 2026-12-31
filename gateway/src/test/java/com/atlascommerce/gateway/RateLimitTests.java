@@ -44,6 +44,7 @@ class RateLimitTests {
     properties.add("atlas.gateway.core-url", CORE::url);
     properties.add("atlas.gateway.catalog-service-url", CORE::url);
     properties.add("atlas.gateway.inventory-service-url", CORE::url);
+    properties.add("atlas.gateway.identity-service-url", CORE::url);
   }
 
   @Autowired private MockMvcTester mvc;

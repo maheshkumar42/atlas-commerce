@@ -27,6 +27,7 @@ atlas:
     fulfillment-service-url: ${FULFILLMENT_SERVICE_URL:http://localhost:8084}
     catalog-service-url: ${CATALOG_SERVICE_URL:http://localhost:8085}
     inventory-service-url: ${INVENTORY_SERVICE_URL:http://localhost:8086}
+    identity-service-url: ${IDENTITY_SERVICE_URL:http://localhost:8087}
   rate-limit:
     # For each IP address.
     requests-per-minute: 300
@@ -48,6 +49,8 @@ springdoc:
         url: /docs/catalog-service
       - name: Inventory service
         url: /docs/inventory-service
+      - name: Identity service
+        url: /docs/identity-service
 
 management:
   health:

@@ -1,0 +1,56 @@
+server:
+  port: ${IDENTITY_SERVICE_PORT:8087}
+
+spring:
+  application:
+    name: atlas-identity-service
+  config:
+    import: classpath:atlas-platform.yaml
+  datasource:
+    # Its own database and user. No other service can read password hashes.
+    url: ${IDENTITY_DB_URL:jdbc:postgresql://localhost:5432/identity}
+    username: identity
+    password: ${DB_PASSWORD}
+  flyway:
+    # The platform uses the versions below 100.
+    locations: classpath:db/platform,classpath:db/migration
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      # Without these limits, a broken mail server would block a thread forever.
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+  task:
+    execution:
+      pool:
+        queue-capacity: 1000
+      shutdown:
+        # Lets waiting emails go out before the application stops.
+        await-termination: true
+        await-termination-period: 20s
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+
+atlas:
+  # Where this service has its events and audit log. Each service needs another path.
+  service-path: /api/v1/services/identity
+  security:
+    # Signs access tokens. Anyone who has it can pretend to be any user, so only this service has it.
+    token-private-key: ${JWT_PRIVATE_KEY}
+    # Creates the first administrator at startup, if both are set.
+    admin-email: ${ADMIN_EMAIL:}
+    admin-password: ${ADMIN_PASSWORD:}
+    # Other services sign in with these. A service without a secret cannot sign in.
+    service-secrets:
+      core: ${CORE_SERVICE_SECRET:}
+      notification-service: ${NOTIFICATION_SERVICE_SECRET:}
+  mail:
+    sender: ${MAIL_SENDER:no-reply@atlas.example}

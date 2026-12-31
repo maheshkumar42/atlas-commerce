@@ -3,7 +3,6 @@ package com.atlascommerce;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
-import com.atlascommerce.identity.internal.domain.Role;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -29,6 +28,22 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 @Import(TestcontainersConfiguration.class)
 class AccessRulesTests {
 
+  /** Those of people, and one of a service. The identity service gives them to the roles. */
+  private static final List<String> PERMISSIONS =
+      List.of(
+          "orders:place",
+          "orders:manage",
+          "catalog:manage",
+          "stock:read",
+          "stock:manage",
+          "shipments:manage",
+          "payments:manage",
+          "reports:read",
+          "users:manage",
+          "audit:read",
+          "events:manage",
+          "customers:read");
+
   @Autowired private MockMvcTester mvc;
 
   @Autowired
@@ -50,77 +65,53 @@ class AccessRulesTests {
 
   @ParameterizedTest
   @CsvSource({
-    "POST, /auth/register",
-    "POST, /auth/refresh",
-    "POST, /auth/logout",
-    "POST, /auth/password-reset",
-    "POST, /auth/password-reset/confirm",
+    "GET,  /audit-entries,                audit:read",
+    "GET,  /events/status,                events:manage",
+    "GET,  /events/dead-letters,          events:manage",
+    "POST, /events/dead-letters/{id}/retry, events:manage",
+    "DELETE, /events/dead-letters/{id},   events:manage",
+    "POST, /events/read-models/{id}/rebuild, events:manage",
+    "GET,  /reports/sales,                reports:read",
+    "GET,  /reports/best-sellers,         reports:read",
+    "GET,  /reports/payments,             reports:read",
+    "GET,  /reports/shipping,             reports:read",
+    "GET,  /reports/stock,                stock:read",
+    "GET,  /reports/warehouses,           stock:read",
+    "GET,  /reports/low-stock,            stock:read",
+    "GET,  /cart,                         orders:place",
+    "PUT,  /cart/items/SKU-1,             orders:place",
+    "DELETE, /cart/items/SKU-1,           orders:place",
+    "DELETE, /cart,                       orders:place",
+    "PUT,  /cart/promotion,               orders:place",
+    "DELETE, /cart/promotion,             orders:place",
+    "GET,  /promotions,                   catalog:manage",
+    "POST, /promotions,                   catalog:manage",
+    "POST, /promotions/{id}/deactivate,   catalog:manage",
+    "POST, /orders,                       orders:place",
+    "GET,  /orders,                       orders:place",
+    "GET,  /orders/{id},                  orders:place",
+    "POST, /orders/{id}/cancel,           orders:place",
+    "GET,  /managed-orders,               orders:manage",
+    "GET,  /managed-orders/{id},          orders:manage",
+    "POST, /managed-orders/{id}/cancel,   orders:manage",
+    "GET,  /managed-orders/stuck,         orders:manage",
+    "POST, /managed-orders/{id}/retry,    orders:manage",
+    "GET,  /orders/{id}/shipment,         orders:place",
+    "GET,  /managed-orders/{id}/shipment, orders:manage",
   })
-  void publicEndpointsNeedNoToken(String method, String path) {
-    assertThat(status(method, path, null)).isNotIn(401, 403, 500);
-  }
-
-  @ParameterizedTest
-  @CsvSource({
-    "GET,  /users/{id},                   SYSTEM_ADMIN",
-    "POST, /users/search,                 SYSTEM_ADMIN",
-    "PUT,  /users/{id}/roles,             SYSTEM_ADMIN",
-    "POST, /users/{id}/activate,          SYSTEM_ADMIN",
-    "POST, /users/{id}/deactivate,        SYSTEM_ADMIN",
-    "GET,  /audit-entries,                SYSTEM_ADMIN",
-    "GET,  /events/status,                SYSTEM_ADMIN",
-    "GET,  /events/dead-letters,          SYSTEM_ADMIN",
-    "POST, /events/dead-letters/{id}/retry, SYSTEM_ADMIN",
-    "DELETE, /events/dead-letters/{id},   SYSTEM_ADMIN",
-    "POST, /events/read-models/{id}/rebuild, SYSTEM_ADMIN",
-    "GET,  /reports/sales,                ORDER_MANAGER PAYMENT_ADMIN",
-    "GET,  /reports/best-sellers,         ORDER_MANAGER PAYMENT_ADMIN",
-    "GET,  /reports/payments,             ORDER_MANAGER PAYMENT_ADMIN",
-    "GET,  /reports/shipping,             ORDER_MANAGER PAYMENT_ADMIN",
-    "GET,  /reports/stock,                INVENTORY_MANAGER ORDER_MANAGER WAREHOUSE_MANAGER",
-    "GET,  /reports/warehouses,           INVENTORY_MANAGER ORDER_MANAGER WAREHOUSE_MANAGER",
-    "GET,  /reports/low-stock,            INVENTORY_MANAGER ORDER_MANAGER WAREHOUSE_MANAGER",
-    "GET,  /cart,                         CUSTOMER",
-    "PUT,  /cart/items/SKU-1,             CUSTOMER",
-    "DELETE, /cart/items/SKU-1,           CUSTOMER",
-    "DELETE, /cart,                       CUSTOMER",
-    "PUT,  /cart/promotion,               CUSTOMER",
-    "DELETE, /cart/promotion,             CUSTOMER",
-    "GET,  /promotions,                   INVENTORY_MANAGER",
-    "POST, /promotions,                   INVENTORY_MANAGER",
-    "POST, /promotions/{id}/deactivate,   INVENTORY_MANAGER",
-    "POST, /orders,                       CUSTOMER",
-    "GET,  /orders,                       CUSTOMER",
-    "GET,  /orders/{id},                  CUSTOMER",
-    "POST, /orders/{id}/cancel,           CUSTOMER",
-    "GET,  /managed-orders,               ORDER_MANAGER",
-    "GET,  /managed-orders/{id},          ORDER_MANAGER",
-    "POST, /managed-orders/{id}/cancel,   ORDER_MANAGER",
-    "GET,  /managed-orders/stuck,         ORDER_MANAGER",
-    "POST, /managed-orders/{id}/retry,    ORDER_MANAGER",
-    "GET,  /orders/{id}/shipment,         CUSTOMER",
-    "GET,  /managed-orders/{id}/shipment, ORDER_MANAGER",
-  })
-  void protectedEndpointsAllowOnlyTheRightRoles(String method, String path, String allowed) {
+  void protectedEndpointsNeedTheRightPermission(String method, String path, String needed) {
     assertThat(status(method, path, null)).as("no token").isEqualTo(401);
-    for (Role role : Role.values()) {
-      int status = status(method, path, role);
-      if (List.of(allowed.split(" ")).contains(role.name())) {
-        assertThat(status).as(role.name()).isNotIn(400, 401, 403, 500);
+    for (String permission : PERMISSIONS) {
+      int status = status(method, path, permission);
+      if (permission.equals(needed)) {
+        assertThat(status).as(permission).isNotIn(400, 401, 403, 500);
       } else {
-        assertThat(status).as(role.name()).isEqualTo(403);
+        assertThat(status).as(permission).isEqualTo(403);
       }
     }
   }
 
-  @Test
-  void usersSeeTheirOwnAccountOnlyWhenSignedIn() {
-    assertThat(status("GET", "/users/me", null)).isEqualTo(401);
-    assertThat(status("GET", "/users/me", Role.CUSTOMER)).isNotIn(401, 403, 500);
-    assertThat(status("POST", "/users/me/password", null)).isEqualTo(401);
-  }
-
-  private int status(String method, String path, Role role) {
+  private int status(String method, String path, String permission) {
     String id = UUID.randomUUID().toString();
     // Has every field of every request, because Spring validates the body before the permission.
     String body =
@@ -143,9 +134,8 @@ class AccessRulesTests {
             .param("warehouseId", id)
             .contentType(MediaType.APPLICATION_JSON)
             .content(body);
-    if (role != null) {
-      var permissions = role.permissions().stream().map(SimpleGrantedAuthority::new).toList();
-      request = request.with(user(id).authorities(permissions));
+    if (permission != null) {
+      request = request.with(user(id).authorities(new SimpleGrantedAuthority(permission)));
     }
     return request.exchange().getResponse().getStatus();
   }

@@ -26,4 +26,4 @@ atlas:
   service-path: /api/v1/services/fulfillment
   security:
     # The public key can check access tokens, but not create them.
-    key-url: ${CORE_URL:http://localhost:8082}/.well-known/jwks.json
+    key-url: ${IDENTITY_SERVICE_URL:http://localhost:8087}/.well-known/jwks.json

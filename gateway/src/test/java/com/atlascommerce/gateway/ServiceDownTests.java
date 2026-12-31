@@ -18,6 +18,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
       "atlas.gateway.fulfillment-service-url=http://localhost:1",
       "atlas.gateway.catalog-service-url=http://localhost:1",
       "atlas.gateway.inventory-service-url=http://localhost:1",
+      "atlas.gateway.identity-service-url=http://localhost:1",
       "spring.data.redis.port=1"
     })
 @AutoConfigureMockMvc

@@ -54,7 +54,11 @@ class ShipmentClientTests {
         });
     server.start();
     var url = URI.create("http://localhost:" + server.getAddress().getPort());
-    client = new ShipmentClient(url, Duration.ofMillis(500), permission -> "token");
+    client =
+        new ShipmentClient(
+            url,
+            Duration.ofMillis(500),
+            permissions -> (request, body, execution) -> execution.execute(request, body));
   }
 
   @AfterEach

@@ -24,6 +24,7 @@
         <module>fulfillment-service</module>
         <module>catalog-service</module>
         <module>inventory-service</module>
+        <module>identity-service</module>
     </modules>
     <properties>
         <java.version>25</java.version>

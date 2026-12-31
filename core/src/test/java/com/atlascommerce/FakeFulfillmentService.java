@@ -173,7 +173,7 @@ public final class FakeFulfillmentService {
     String token = exchange.getRequestHeaders().getFirst("Authorization").replace("Bearer ", "");
     var jwt = SignedJWT.parse(token);
     return jwt.verify(new RSASSAVerifier(TestTokens.KEY.toRSAPublicKey()))
-        && jwt.getJWTClaimsSet().getStringListClaim("permissions").equals(List.of(permission));
+        && jwt.getJWTClaimsSet().getStringListClaim("permissions").contains(permission);
   }
 
   private static boolean hasRightShape(byte[] request, JsonNode example) {

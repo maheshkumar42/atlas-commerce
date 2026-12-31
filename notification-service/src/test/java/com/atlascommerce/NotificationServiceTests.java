@@ -22,7 +22,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
-/** Checks that the service works alone, and who may call it with a token from the core. */
+/** Checks that the service works alone, and who may call it with a token from the services. */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(ServiceTestConfiguration.class)
@@ -69,7 +69,7 @@ class NotificationServiceTests {
     "GET, /services/notifications/events/dead-letters, events:manage",
     "GET, /services/notifications/audit-entries, audit:read",
   })
-  void acceptsTokensOfTheCore(String method, String path, String permission) {
+  void acceptsTokensOfTheIdentityService(String method, String path, String permission) {
     assertThat(status(method, path, token(TestTokens.KEY, permission))).isIn(200, 404);
     assertThat(status(method, path, token(TestTokens.KEY, "orders:place"))).isEqualTo(403);
     assertThat(status(method, path, token(TestTokens.newKey(), permission))).isEqualTo(401);

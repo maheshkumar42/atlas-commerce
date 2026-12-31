@@ -1,9 +1,6 @@
-# Only for automated tests. These values protect nothing real.
+# Only for automated tests. The secret protects nothing real.
 atlas:
-  security:
-    admin-email: admin@example.com
-    admin-password: test-only-password
-    service-secrets:
-      notification-service: test-only-secret
+  identity-service:
+    secret: test-only-secret
   jobs:
     enabled: false

@@ -58,6 +58,10 @@ Start the others in their own terminals:
 ```
 
 ```bash
+./mvnw -pl identity-service -am spring-boot:run
+```
+
+```bash
 ./mvnw -pl gateway -am spring-boot:run
 ```
 

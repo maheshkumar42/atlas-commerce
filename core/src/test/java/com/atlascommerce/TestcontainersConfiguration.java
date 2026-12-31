@@ -17,7 +17,7 @@ public class TestcontainersConfiguration {
       properties.add("atlas.inventory-service.url", FakeInventoryService::url);
       properties.add("atlas.payment-service.url", FakePaymentService::url);
       properties.add("atlas.fulfillment-service.url", FakeFulfillmentService::url);
-      properties.add("atlas.security.token-private-key", TestTokens::privateKey);
+      properties.add("atlas.identity-service.url", FakeIdentityService::url);
     };
   }
 }

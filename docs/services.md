@@ -11,11 +11,10 @@ flowchart LR
     gateway --> core
     gateway --> notification[Notification service]
     gateway --> payment[Payment service]
-    core[Core<br/>all other modules] --> coredb[(atlas)]
+    core[Core<br/>orders, cart, reports] --> coredb[(atlas)]
     notification --> notificationdb[(notifications)]
     core -- events --> kafka[[Kafka]]
     kafka -- events --> notification
-    notification -- internal API --> core
     core -- internal API --> payment
     payment --> paymentdb[(payments)]
     payment -- events --> kafka
@@ -31,6 +30,11 @@ flowchart LR
     gateway --> inventory[Inventory service]
     core -- internal API --> inventory
     inventory --> inventorydb[(inventory)]
+    gateway --> identity[Identity service]
+    core -- signs in --> identity
+    notification -- internal API --> identity
+    identity --> identitydb[(identity)]
+    identity --> mail
     fulfillment -- events --> kafka
     notification --> mail[Mail server]
 ```
@@ -44,6 +48,7 @@ flowchart LR
 | Fulfillment service | `fulfillment-service` | 8084 |
 | Catalog service | `catalog-service` | 8085 |
 | Inventory service | `inventory-service` | 8086 |
+| Identity service | `identity-service` | 8087 |
 | Technical code of every service | `platform` | |
 | What they send to each other | `contracts` | |
 | Helpers for tests | `test-support` | |
@@ -57,8 +62,8 @@ flowchart LR
 | 3, done | fulfillment | Warehouses work at other times than the shop | Orders request and cancel shipments |
 | 4, done | catalog | Read far more often than everything else, so it needs more servers | The cart needs prices |
 | 5, done | inventory | Must stay fast during big sales | Every order needs it at once |
-| 6 | identity | Everything trusts it, so it should change rarely | Every service needs its key |
-| | orders, cart | Stay together as the order service | |
+| 6, done | identity | Everything trusts it, so it should change rarely | Every service needs its key |
+| | orders, cart | Stay together. The core is now the order service | |
 | | reporting | Stays with the orders until it needs more | |
 
 ## Rules
@@ -118,8 +123,17 @@ restarts, clients get a 503 for a few seconds, because there is only one copy of
 ## The internal API
 
 Paths that start with `/internal` are for services only. A service signs in with its name and
-secret at `POST /internal/v1/service-tokens`, and gets a token for 10 minutes with exactly the
-permissions it needs. The class `ServiceAccount` lists them. The core creates its own tokens.
+secret at the identity service, and gets a token for 10 minutes. The class `ServiceAccount` lists
+what each service may do.
+
+A service that receives a token could use it itself. So a caller has one token for each service it
+calls, with only the permissions that this service needs to see.
+
+Everything depends on the identity service, so a short outage must not matter:
+
+- A service gets a new token when half of the time is over. If that fails, the old one still works
+  for 4 minutes.
+- Every service remembers the public key for an hour.
 
 A caller must never read a missing answer as a "no". If the payment service does not answer, the
 money may be held or not. So the order keeps its state and asks again later, which is safe because
@@ -153,5 +167,5 @@ between, run it again: it never copies the same data twice.
 | Fulfillment service | Customers can still order, but they cannot see where a parcel is. Parcels are requested, released or cancelled when it is back |
 | Catalog service | Nobody can see products, use the cart or place an order. Existing orders continue, and can be cancelled |
 | Inventory service | Customers can still order. The orders wait, and a job finishes them when it is back. The stock reports keep their last numbers |
-| Core | Products can still be seen. Everything else gets a 503. Emails wait. The notification service tries again after a minute |
-| Core, for the check of tokens | The notification service still accepts tokens for some minutes, because it remembers the public key |
+| Identity service | Nobody can sign in or register. People who are signed in continue until their access token ends, after 10 minutes at most. Orders wait if the outage is longer than 4 minutes. A service that starts now answers with 503 until it has the public key |
+| Core | Nobody can use the cart, place an order or see reports. Signing in, products, stock, payments and shipments still work. Emails go on |

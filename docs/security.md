@@ -16,7 +16,7 @@ with `@PreAuthorize`, and a test fails if one does not.
 
 ## Tokens
 
-The core signs access tokens with a private key (RS256). Other services check them with the public
+Only the identity service has the private key that signs access tokens (RS256). Other services check them with the public
 key from `/.well-known/jwks.json`, and cannot create any. Services have their own tokens, with
 [only the permissions they need](services.md).
 
@@ -59,7 +59,8 @@ A correct password or a password reset clears the count of password checks.
 Every change to users, products, categories, promotions, warehouses, stock and shipments
 is saved with the user who made it, in the same transaction. So are refunds, orders
 that a manager cancels or retries, emails that are sent again, repairs of events, logins, blocked logins and suspected token theft. System
-admins read it with `GET /api/v1/audit-entries`. A database trigger rejects edits and deletes.
+admins read it with `GET /api/v1/audit-entries` for the core, and `GET /api/v1/services/<name>/audit-entries` for
+the other services. A database trigger rejects edits and deletes.
 
 ## Known limits
 

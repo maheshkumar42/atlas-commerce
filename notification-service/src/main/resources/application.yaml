@@ -30,9 +30,9 @@ atlas:
   service-path: /api/v1/services/notifications
   security:
     # The public key can check access tokens, but not create them.
-    key-url: ${atlas.core.url}/.well-known/jwks.json
-  core:
-    url: ${CORE_URL:http://localhost:8082}
+    key-url: ${atlas.identity-service.url}/.well-known/jwks.json
+  identity-service:
+    url: ${IDENTITY_SERVICE_URL:http://localhost:8087}
     service: notification-service
     secret: ${NOTIFICATION_SERVICE_SECRET}
     timeout: 3s

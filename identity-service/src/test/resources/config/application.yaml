@@ -1,0 +1,10 @@
+# Only for automated tests. These values protect nothing real.
+atlas:
+  security:
+    admin-email: admin@example.com
+    admin-password: test-only-password
+    service-secrets:
+      core: another-test-only-secret
+      notification-service: test-only-secret
+  jobs:
+    enabled: false

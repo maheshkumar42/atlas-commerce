@@ -35,7 +35,7 @@ class NotificationSender {
   private static final int MAX_FAILURES_IN_A_ROW = 3;
 
   private final NotificationRepository notifications;
-  private final Core core;
+  private final Customers customers;
   private final Fulfillment fulfillment;
   private final MailSender mail;
   private final String sender;
@@ -43,13 +43,13 @@ class NotificationSender {
 
   NotificationSender(
       NotificationRepository notifications,
-      Core core,
+      Customers customers,
       Fulfillment fulfillment,
       MailSender mail,
       @Value("${atlas.mail.sender}") String sender,
       TransactionTemplate transaction) {
     this.notifications = notifications;
-    this.core = core;
+    this.customers = customers;
     this.fulfillment = fulfillment;
     this.mail = mail;
     this.sender = sender;
@@ -108,7 +108,7 @@ class NotificationSender {
 
   private SimpleMailMessage message(Notification notification) {
     var orderId = notification.orderId();
-    String address = core.getEmail(notifications.findCustomer(orderId).orElseThrow());
+    String address = customers.getEmail(notifications.findCustomer(orderId).orElseThrow());
     var parcel = notification.type().needsParcel() ? fulfillment.getParcel(orderId) : null;
     var email = Email.about(notification, parcel);
     var message = new SimpleMailMessage();

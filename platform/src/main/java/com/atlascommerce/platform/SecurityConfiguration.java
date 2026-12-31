@@ -1,6 +1,10 @@
 package com.atlascommerce.platform;
 
+import com.nimbusds.jose.jwk.source.JWKSourceBuilder;
+import com.nimbusds.jose.util.DefaultResourceRetriever;
 import jakarta.servlet.DispatcherType;
+import java.net.URL;
+import java.time.Duration;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -68,14 +72,22 @@ class SecurityConfiguration {
   }
 
   /**
-   * Checks tokens with the public key of the core. It is loaded with the first token, and again
-   * when a token has an unknown key. The core has its own decoder.
+   * Checks tokens with the public key of the identity service, which has its own decoder. It is
+   * loaded with the first token, every 5 minutes, and when a token has an unknown key. If the
+   * identity service is down, the last key still counts for an hour.
    */
   @Bean
   @ConditionalOnProperty("atlas.security.key-url")
-  JwtDecoder remoteKeyDecoder(@Value("${atlas.security.key-url}") String keyUrl) {
+  JwtDecoder remoteKeyDecoder(@Value("${atlas.security.key-url}") URL keyUrl) {
     var decoder =
-        NimbusJwtDecoder.withJwkSetUri(keyUrl).jwsAlgorithm(SignatureAlgorithm.RS256).build();
+        NimbusJwtDecoder.withJwkSource(
+                JWKSourceBuilder.create(keyUrl, new DefaultResourceRetriever(2000, 2000))
+                    // A limit would refuse good tokens after somebody has sent bad ones.
+                    .rateLimited(false)
+                    .outageTolerant(Duration.ofHours(1).toMillis())
+                    .build())
+            .jwsAlgorithm(SignatureAlgorithm.RS256)
+            .build();
     decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer("atlas-commerce"));
     return decoder;
   }

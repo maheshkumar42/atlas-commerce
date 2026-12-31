@@ -34,7 +34,8 @@ class Routes {
       URI paymentServiceUrl,
       URI fulfillmentServiceUrl,
       URI catalogServiceUrl,
-      URI inventoryServiceUrl) {}
+      URI inventoryServiceUrl,
+      URI identityServiceUrl) {}
 
   @Bean
   RouterFunction<ServerResponse> allRoutes(Settings services) {
@@ -63,13 +64,20 @@ class Routes {
                 path("/api/v1/warehouses/**")
                     .or(path("/api/v1/stock/**"))
                     .or(path("/api/v1/services/inventory/**"))))
+        .and(
+            to(
+                services.identityServiceUrl(),
+                path("/api/v1/auth/**")
+                    .or(path("/api/v1/users/**"))
+                    .or(path("/api/v1/services/identity/**"))))
         .and(to(services.coreUrl(), path("/api/v1/**")))
         .and(docs("core", services.coreUrl()))
         .and(docs("notification-service", services.notificationServiceUrl()))
         .and(docs("payment-service", services.paymentServiceUrl()))
         .and(docs("fulfillment-service", services.fulfillmentServiceUrl()))
         .and(docs("catalog-service", services.catalogServiceUrl()))
-        .and(docs("inventory-service", services.inventoryServiceUrl()));
+        .and(docs("inventory-service", services.inventoryServiceUrl()))
+        .and(docs("identity-service", services.identityServiceUrl()));
   }
 
   private static RouterFunction<ServerResponse> to(URI service, RequestPredicate requests) {
