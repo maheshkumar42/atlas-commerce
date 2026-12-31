@@ -13,6 +13,9 @@ import org.springframework.web.client.RestClient;
 @Component
 public class ServiceClients {
 
+  /** Short, because there may be another copy that works. */
+  private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(2);
+
   private final ObservationRegistry observations;
   private final Protections protections;
 
@@ -26,11 +29,12 @@ public class ServiceClients {
    * logs belong together.
    *
    * @param name of the other service, for its circuit breaker
-   * @param timeout for connecting, and again for the answer
+   * @param timeout for the answer
    */
   public RestClient.Builder builder(String name, URI service, Duration timeout) {
     var requests =
-        new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(timeout).build());
+        new JdkClientHttpRequestFactory(
+            HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build());
     requests.setReadTimeout(timeout);
     return RestClient.builder()
         .baseUrl(service.toString())

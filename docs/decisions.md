@@ -711,3 +711,20 @@ and link to its replacement.
   of a service learns about an outage by itself. The breaker knows only the system, not the request: if
   one slow kind of request fails often enough, the others to the same system stop too. Rebuilding a
   read model fails if a single one of its queries takes longer than 9 seconds.
+
+## ADR-059: Callers share their calls among the copies of a service
+
+- **Status:** Accepted. Changes the circuit breaker of ADR-058
+- **Context:** With one copy of each service, every restart is an outage. With several, somebody must
+  decide which copy gets a call. The HTTP client of Java always uses the first address.
+- **Decision:** The caller looks up all addresses of a service and takes the copy for which the fewest of
+  its calls are waiting. Each copy has its own circuit breaker and bulkhead. If a copy cannot be reached,
+  the call goes to another one, once. A breaker now opens if half of the calls in 10 seconds fail, and
+  at least 5, for 5 seconds. Before, it looked at the last 10 calls, and a hiccup of a moment was enough.
+  Jobs that must not run twice at once use a lease or lock their row.
+- **Alternatives:** A load balancer in front of each service: one more part to run, and it does not know
+  which copy is slow for us. Taking turns: a frozen copy then still gets half of the calls until its
+  breaker opens. Spring Cloud LoadBalancer: it needs a registry or a fixed list of addresses.
+- **Consequences:** Each caller knows only its own calls. The first calls to a frozen copy still wait for
+  the timeout. In Kubernetes, the services must be headless. A call over HTTPS always uses the name, so
+  something else must share it. The gateway itself still has one copy.

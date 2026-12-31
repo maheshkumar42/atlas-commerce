@@ -42,7 +42,7 @@ class ProtectionTests {
 
   @Test
   void aFrozenServiceDoesNotStopTheOthers() {
-    for (int i = 0; i < 10; i++) {
+    for (int i = 0; i < 5; i++) {
       assertThat(mvc.get().uri("/api/v1/warehouses/slow")).hasStatus(504);
     }
     int calls = SERVICE.count();

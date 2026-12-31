@@ -119,8 +119,29 @@ docker compose --profile app up -d --build --no-deps notification-service
 ```
 
 CI tests and builds only the services that a change affects. It also compares the contracts with the
-ones before the change, and fails if a running service could no longer read them. While the core
-restarts, clients get a 503 for a few seconds, because there is only one copy of it.
+ones before the change, and fails if a running service could no longer read them. While a service with
+only one copy restarts, clients get a 503 for a few seconds.
+
+## Several copies of a service
+
+```bash
+docker compose --profile app up -d --scale core=2 --scale catalog-service=2
+```
+
+Every service can run in several copies, except that nothing shares the requests among several
+gateways yet. On your computer, two copies of the core and the catalog are enough to try it: each
+copy needs a few hundred MB of memory.
+
+| Question | Answer |
+|---|---|
+| Who gets a request? | The copy for which the fewest calls are waiting. The caller chooses, in `ServiceCopies` and `ProtectedCalls` |
+| What if a copy stops? | A call that could not connect goes to another copy. Its circuit breaker then keeps further calls away |
+| Where is shared state? | In PostgreSQL and Redis: carts, sign-ins, rate limits and the cache. No copy keeps any of its own |
+| Who does the work of a job? | Every copy looks for it. A lock on the row or a lease (`JobLease`) makes sure that one does it |
+| Who reads the events? | Kafka divides the 3 partitions of a topic among the copies. More than 3 would not be faster |
+| How many are possible? | PostgreSQL allows 200 connections. Each copy uses up to 10 |
+
+A caller looks up the addresses again after 5 seconds. So a new copy soon gets work.
 
 ## The internal API
 
@@ -170,9 +191,9 @@ has everything in one database, and needs them to upgrade.
 | Rule | Value | Where |
 |---|---|---|
 | Timeout | 2 to 8 seconds. All of them together are shorter than the 20 seconds of the gateway | `application.yaml` of each service |
-| Try again | Once, after about 0.1 seconds. Only if the connection failed, and only if repeating is safe | `ProtectedCalls` |
-| Circuit breaker | After 5 failures in 10 calls, no calls for 10 seconds. Then 3 calls test whether it answers again | `Protections` |
-| Bulkhead | At most 40 requests wait for one system, 100 in the gateway | `Protections` |
+| Try again | Once, at another copy, or after about 0.1 seconds if there is only one. Only if the connection failed, and only if repeating is safe | `ProtectedCalls` |
+| Circuit breaker | Per copy. If half of the calls in 10 seconds fail, and at least 5, no calls for 5 seconds. Then 3 calls test whether it answers again | `Protections` |
+| Bulkhead | At most 40 requests wait for one copy, 100 in the gateway | `Protections` |
 | Database queries | At most 9 seconds, but migrations have no limit | `atlas-platform.yaml` |
 
 No answer, 502, 503 and 504 count as failures. A 500 does not, because it is usually a bug that affects

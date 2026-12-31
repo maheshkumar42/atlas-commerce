@@ -8,6 +8,8 @@ x-monitoring: &monitoring
 services:
   postgres:
     image: postgres:18
+    # Each copy of a service needs 10, so this is enough for two copies of everything.
+    command: postgres -c max_connections=200
     environment:
       POSTGRES_DB: atlas
       POSTGRES_USER: ${DB_USERNAME}
@@ -162,7 +164,10 @@ services:
       - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
 
   # The parts of Atlas. Each can be built and replaced alone. Inside its container, each one
-  # listens on port 8080, and the others find it by its name here.
+  # listens on port 8080, and the others find it by its name here. Each except the gateway can have
+  # several copies, for example with "--scale core=2".
+  #
+  # When one has to stop, it first finishes its requests, which takes up to 30 seconds.
   #
   # Only the gateway can be reached from outside.
   gateway:
@@ -171,6 +176,7 @@ services:
       args:
         SERVICE: gateway
     profiles: [app]
+    stop_grace_period: 35s
     environment:
       <<: *monitoring
       SPRING_PROFILES_ACTIVE: prod
@@ -191,6 +197,7 @@ services:
       args:
         SERVICE: core
     profiles: [app]
+    stop_grace_period: 35s
     depends_on:
       postgres:
         condition: service_healthy
@@ -214,6 +221,7 @@ services:
       args:
         SERVICE: notification-service
     profiles: [app]
+    stop_grace_period: 35s
     depends_on:
       postgres:
         condition: service_healthy
@@ -233,6 +241,7 @@ services:
       args:
         SERVICE: payment-service
     profiles: [app]
+    stop_grace_period: 35s
     depends_on:
       postgres:
         condition: service_healthy
@@ -251,6 +260,7 @@ services:
       args:
         SERVICE: fulfillment-service
     profiles: [app]
+    stop_grace_period: 35s
     depends_on:
       postgres:
         condition: service_healthy
@@ -268,6 +278,7 @@ services:
       args:
         SERVICE: catalog-service
     profiles: [app]
+    stop_grace_period: 35s
     depends_on:
       postgres:
         condition: service_healthy
@@ -286,6 +297,7 @@ services:
       args:
         SERVICE: inventory-service
     profiles: [app]
+    stop_grace_period: 35s
     depends_on:
       postgres:
         condition: service_healthy
@@ -304,6 +316,7 @@ services:
       args:
         SERVICE: identity-service
     profiles: [app]
+    stop_grace_period: 35s
     depends_on:
       postgres:
         condition: service_healthy

@@ -44,6 +44,9 @@ SERVICES = {
     "inventory-service": (28086, "INVENTORY_SERVICE_PORT", "inventory"),
     "identity-service": (28087, "IDENTITY_SERVICE_PORT", "identity"),
 }
+# With "--copies", these run in containers. The gateway always has one copy, because nothing shares
+# the requests among several.
+IN_CONTAINERS = ("gateway", "core", "catalog-service")
 GATEWAY = "http://localhost:28080/api/v1"
 CUSTOMERS = 400
 SKUS = 40
@@ -70,7 +73,8 @@ def call(method, path, body=None, token=None, headers=None, base=GATEWAY):
 class Atlas:
     """A copy of Atlas that exists only during the test."""
 
-    def __init__(self, jars, folder):
+    def __init__(self, jars, folder, copies=0, cpus=0):
+        self.copies = copies
         self.jars = jars
         self.folder = folder
         self.processes = {}
@@ -88,19 +92,23 @@ class Atlas:
             "NOTIFICATION_SERVICE_SECRET": secrets.token_hex(32),
             "ADMIN_EMAIL": "admin@example.com",
             "ADMIN_PASSWORD": self.password,
+            "COPY_CPUS": str(cpus),
         }
+        for name in IN_CONTAINERS:
+            self.settings[name.upper().replace("-", "_") + "_JAR"] = str(self.jar(name))
         env = folder / "compose.env"
         env.write_text("".join(f"{name}={value}\n" for name, value in self.settings.items()))
         self.compose = [
             "docker", "compose", "--project-name", "atlas-load-test", "--env-file", str(env),
             "--file", str(ROOT / "compose.yaml"), "--file", str(HERE / "compose.yaml"),
-            "--profile", "monitoring",
+            "--profile", "monitoring", "--profile", "app",
         ]
 
     def docker(self, *command, **options):
-        return subprocess.run(
-            [*self.compose, *command], check=True, capture_output=True, text=True, **options
-        ).stdout
+        done = subprocess.run([*self.compose, *command], capture_output=True, text=True, **options)
+        if done.returncode:
+            raise RuntimeError(f"docker compose {' '.join(command)} failed:\n{done.stderr[-2000:]}")
+        return done.stdout
 
     def start(self):
         print("Starting Atlas ...", flush=True)
@@ -108,16 +116,28 @@ class Atlas:
                     "postgres", "redis", "kafka", "mail", "payment-simulator", "prometheus")
         # The others need its public key.
         self.start_service("identity-service")
-        for name in SERVICES:
+        processes = [name for name in SERVICES if not self.copies or name not in IN_CONTAINERS]
+        for name in processes:
             if name != "identity-service":
                 self.start_service(name, wait=False)
-        for name in SERVICES:
+        for name in processes:
             self.wait_for(name)
+        if self.copies:
+            self.start_containers()
 
-    def start_service(self, name, wait=True):
+    def start_containers(self):
+        """Also replaces copies that have stopped."""
+        self.docker("up", "--detach", "--wait", "--no-deps", "--no-recreate",
+                    "--scale", f"core={self.copies}", "--scale", f"catalog-service={self.copies}",
+                    *IN_CONTAINERS)
+
+    def jar(self, name):
         jars = list((self.jars / name / "target").glob("atlas-*.jar"))
         if len(jars) != 1:
             sys.exit(f"Build Atlas first: ./mvnw package -DskipTests ({name} has no JAR file)")
+        return jars[0].resolve()
+
+    def start_service(self, name, wait=True):
         port, _, _ = SERVICES[name]
         env = {
             **os.environ,
@@ -144,7 +164,7 @@ class Atlas:
         log = open(self.folder / f"{name}.log", "w")
         self.processes[name] = subprocess.Popen(
             # The same memory every time, so that results can be compared.
-            ["java", "-Xms256m", "-Xmx256m", "-jar", str(jars[0].resolve())],
+            ["java", "-Xms256m", "-Xmx256m", "-jar", str(self.jar(name))],
             env=env, cwd=self.folder, stdout=log, stderr=subprocess.STDOUT,
         )
         if wait:
@@ -215,9 +235,14 @@ class Atlas:
             for part in re.split("[:-]", time_used.strip()):
                 seconds = seconds * 60 + float(part)
             used[name] = seconds
-        for name in ("postgres", "kafka", "redis", "payment-simulator"):
-            usage = self.docker("exec", "-T", name, "cat", "/sys/fs/cgroup/cpu.stat")
-            used[name] = int(usage.split()[1]) / 1_000_000
+        containers = ["postgres", "kafka", "redis", "payment-simulator"]
+        for name in containers + (list(IN_CONTAINERS) if self.copies else []):
+            used[name] = 0.0
+            for container in self.docker("ps", "--quiet", name).split():
+                usage = subprocess.run(
+                    ["docker", "exec", container, "cat", "/sys/fs/cgroup/cpu.stat"],
+                    capture_output=True, text=True, check=True).stdout
+                used[name] += int(usage.split()[1]) / 1_000_000
         return used
 
     def ask(self, query):
@@ -235,13 +260,17 @@ class Atlas:
         self.docker("down", "--volumes")
 
 
-def shop(folder, orders, seconds):
+def shop(folder, orders, seconds, copies=0):
     """Runs k6, and returns the numbers for each kind of request."""
+    if copies:
+        network, gateway = ["--network", "atlas-load-test_default"], "http://gateway:8080"
+    else:
+        network, gateway = [], "http://host.docker.internal:28080"
     output = subprocess.run(
         [
-            "docker", "run", "--rm", "--memory", "512m",
+            "docker", "run", "--rm", "--memory", "512m", *network,
             "--volume", f"{HERE}:/test:ro", "--volume", f"{folder}:/run/",
-            "--env", "URL=http://host.docker.internal:28080/api/v1",
+            "--env", f"URL={gateway}/api/v1",
             "--env", f"ORDERS={orders}", "--env", f"DURATION={seconds}s",
             K6, "run", "--quiet", "--summary-export", "/run/summary.json", "/test/shop.js",
         ],
@@ -291,6 +320,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--jars", type=pathlib.Path, default=ROOT, help="folder of the version to test")
+    parser.add_argument("--copies", type=int, default=0,
+                        help="run so many copies of the core and the catalog service, in containers")
+    parser.add_argument("--cpus", type=float, default=0,
+                        help="processors for each of these copies, so that they are the limit, and not"
+                        " this computer")
     parser.add_argument("--orders", default="5,10,20,30,40,60,80,120", help="orders per second, step by step")
     parser.add_argument("--seconds", type=int, default=15, help="how long each step takes")
     parser.add_argument("--warm-up", type=int, default=75, help="seconds before the first step")
@@ -301,17 +335,17 @@ def main():
         folder = pathlib.Path(name).resolve()
         # k6 runs as another user.
         folder.chmod(0o777)
-        atlas = Atlas(options.jars.resolve(), folder)
+        atlas = Atlas(options.jars.resolve(), folder, options.copies, options.cpus)
         results = {}
         try:
             atlas.start()
             atlas.add_data()
             # Java compiles code only when it is used often. Without this, a request takes 5 times longer.
             print(f"Warming up for {options.warm_up} seconds ...", flush=True)
-            shop(folder, 15, options.warm_up)
+            shop(folder, 15, options.warm_up, options.copies)
             for orders in map(int, options.orders.split(",")):
                 before, start = atlas.processor_seconds(), time.time()
-                result = shop(folder, orders, options.seconds)
+                result = shop(folder, orders, options.seconds, options.copies)
                 after, passed = atlas.processor_seconds(), time.time() - start
                 result["cpu"] = {name: round((after[name] - before[name]) / passed, 2) for name in after}
                 window = f"[{options.seconds}s]"

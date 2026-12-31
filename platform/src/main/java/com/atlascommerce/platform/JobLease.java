@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
  * lease ends.
  */
 @Component
-class JobLease {
+public class JobLease {
 
   private final UUID server = UUID.randomUUID();
   private final JdbcClient jdbc;
@@ -20,7 +20,7 @@ class JobLease {
   }
 
   /** Gets or extends the lease. Returns false while another server has it. */
-  boolean acquire(String job, Duration duration) {
+  public boolean acquire(String job, Duration duration) {
     return acquire(job, duration, server);
   }
 

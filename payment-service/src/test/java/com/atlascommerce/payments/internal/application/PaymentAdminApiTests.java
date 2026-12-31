@@ -115,6 +115,28 @@ class PaymentAdminApiTests {
         .isThrownBy(() -> update("refund_total = amount + 0.01"));
   }
 
+  /** Another copy of this service has just started the job. */
+  @Test
+  void onlyOneCopyComparesEachDay() {
+    jdbc.sql(
+            """
+            INSERT INTO platform.job_lease (job, holder, expires_at)
+            VALUES ('payment-reconciliation', gen_random_uuid(), now() + interval '1 minute')
+            """)
+        .update();
+    int before = reports();
+    jobs.reconcile();
+    assertThat(reports()).isEqualTo(before);
+
+    jdbc.sql("DELETE FROM platform.job_lease WHERE job = 'payment-reconciliation'").update();
+    jobs.reconcile();
+    assertThat(reports()).isEqualTo(before + 1);
+  }
+
+  private int reports() {
+    return jdbc.sql("SELECT count(*) FROM payments.reconciliation").query(Integer.class).single();
+  }
+
   @Test
   void aLostAnswerToARefundIsFinishedLater() {
     capture("tok_refund_lost");

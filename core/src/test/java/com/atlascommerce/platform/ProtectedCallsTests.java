@@ -40,7 +40,9 @@ class ProtectedCallsTests {
 
   private final AtomicInteger calls = new AtomicInteger();
   private final Protections protections =
-      new Protections(new ProtectionSettings(true, 4, PAUSE, 2), new SimpleMeterRegistry());
+      new Protections(
+          new ProtectionSettings(true, Duration.ofSeconds(10), 4, PAUSE, 2),
+          new SimpleMeterRegistry());
   private volatile Behavior behavior = WORKS;
   private HttpServer server;
   private RestClient client;
@@ -109,6 +111,36 @@ class ProtectedCallsTests {
       assertThatThrownBy(() -> call(HttpMethod.GET)).isInstanceOf(HttpServerErrorException.class);
     }
     assertThat(calls).hasValue(6);
+  }
+
+  @Test
+  void anAnswerThatStopsInTheMiddleIsNoAnswer() {
+    behavior =
+        exchange -> {
+          exchange.sendResponseHeaders(200, 100);
+          exchange.getResponseBody().write('x');
+          exchange.getResponseBody().flush();
+          TOO_SLOW.answer(exchange);
+        };
+
+    assertThatThrownBy(() -> client.get().retrieve().body(String.class))
+        .isInstanceOf(ResourceAccessException.class);
+    assertThat(protections.breaker("test").getMetrics().getNumberOfFailedCalls()).isPositive();
+  }
+
+  /** Four failures in a row, but only a small part of all calls. */
+  @Test
+  void aShortHiccupDoesNotStopTheCalls() {
+    for (int i = 0; i < 10; i++) {
+      call(HttpMethod.GET);
+    }
+    behavior = exchange -> exchange.sendResponseHeaders(503, -1);
+    for (int i = 0; i < 4; i++) {
+      assertThatThrownBy(() -> call(HttpMethod.GET)).isInstanceOf(HttpServerErrorException.class);
+    }
+
+    behavior = WORKS;
+    call(HttpMethod.GET);
   }
 
   @Test

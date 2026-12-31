@@ -14,6 +14,7 @@ import pathlib
 import random
 import signal
 import statistics
+import subprocess
 import sys
 import tempfile
 import threading
@@ -33,6 +34,12 @@ OUTAGES = {
     "core": {"cart": 100, "product": 20},
     "payment-simulator": {"order": 3, "orders": 5},
     "postgres": {"cart": 5, "product": 10},
+}
+# The same for one of several copies. These need "--copies 2".
+ONE_COPY = {
+    "killed-copy": {"cart": 20, "product": 20, "order": 2},
+    "stopped-copy": {"cart": 20, "product": 20, "order": 2},
+    "frozen-copy": {"cart": 20, "product": 20, "order": 2},
 }
 SECONDS = 20
 
@@ -93,15 +100,28 @@ class Traffic:
                   flush=True)
 
 
+def one_copy_of_each(atlas, action):
+    copies = [atlas.docker("ps", "--quiet", name).split()[0] for name in ("core", "catalog-service")]
+    subprocess.run(["docker", action, *copies], check=True, capture_output=True)
+
+
 def freeze(atlas, part):
-    if part in atlas.processes:
+    if part in ONE_COPY:
+        time.sleep(3)
+        one_copy_of_each(atlas, {"killed-copy": "kill", "stopped-copy": "stop", "frozen-copy": "pause"}[part])
+    elif part in atlas.processes:
         atlas.processes[part].send_signal(signal.SIGSTOP)
     else:
         atlas.docker("pause", part)
 
 
 def repair(atlas, part):
-    if part in atlas.processes:
+    if part == "frozen-copy":
+        paused = atlas.docker("ps", "--quiet", "--status", "paused").split()
+        subprocess.run(["docker", "unpause", *paused], check=True, capture_output=True)
+    elif part in ONE_COPY:
+        atlas.start_containers()
+    elif part in atlas.processes:
         atlas.processes[part].send_signal(signal.SIGCONT)
     else:
         atlas.docker("unpause", part)
@@ -109,7 +129,14 @@ def repair(atlas, part):
 
 def fill_carts(atlas):
     for customer in atlas.data["customers"]:
-        run.call("PUT", "/cart/items/" + random.choice(atlas.data["skus"]), {"quantity": 2}, customer)
+        for attempt in range(20):
+            try:
+                sku = random.choice(atlas.data["skus"])
+                run.call("PUT", "/cart/items/" + sku, {"quantity": 2}, customer)
+                break
+            except urllib.error.HTTPError:
+                # Something may still recover from the last outage.
+                time.sleep(1)
 
 
 def seconds_until_fine(atlas):
@@ -126,14 +153,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--jars", type=pathlib.Path, default=run.ROOT, help="folder of the version to test")
-    parser.add_argument("--parts", default=",".join(OUTAGES), help="what to freeze, one after the other")
+    parser.add_argument("--copies", type=int, default=0,
+                        help="break only one of so many copies of the core and the catalog service")
+    parser.add_argument("--parts", help="what to break, one after the other. Default: everything")
     options = parser.parse_args()
-    parts = options.parts.split(",")
-    if not set(parts) <= set(OUTAGES):
-        parser.error("choose from " + ", ".join(OUTAGES))
+    possible = OUTAGES if options.copies < 2 else ONE_COPY
+    parts = options.parts.split(",") if options.parts else list(possible)
+    if not set(parts) <= set(possible):
+        parser.error("choose from " + ", ".join(possible))
 
     with tempfile.TemporaryDirectory(prefix="atlas-load-", ignore_cleanup_errors=True) as name:
-        atlas = run.Atlas(options.jars.resolve(), pathlib.Path(name).resolve())
+        atlas = run.Atlas(options.jars.resolve(), pathlib.Path(name).resolve(), options.copies)
         try:
             atlas.start()
             atlas.add_data()
@@ -141,12 +171,16 @@ def main():
             Traffic(atlas).send({"product": 20, "cart": 5, "orders": 5, "order": 1}, SECONDS)
             for part in parts:
                 fill_carts(atlas)
-                print(f"\nWithout {part}:", flush=True)
+                print(f"\nWith a {part}:" if part in ONE_COPY else f"\nWithout {part}:", flush=True)
                 traffic = Traffic(atlas)
-                freeze(atlas, part)
+                breaking = threading.Thread(target=freeze, args=(atlas, part))
+                breaking.start()
                 try:
-                    traffic.send(OUTAGES[part], SECONDS)
+                    if part in OUTAGES:
+                        breaking.join()
+                    traffic.send({**OUTAGES, **ONE_COPY}[part], SECONDS)
                 finally:
+                    breaking.join()
                     repair(atlas, part)
                 traffic.show()
                 print(f"  Everything worked again {seconds_until_fine(atlas)} seconds after the repair.")

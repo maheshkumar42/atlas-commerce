@@ -2388,8 +2388,8 @@
       "gridPos": {
         "x": 0,
         "y": 49,
-        "w": 24,
-        "h": 3
+        "w": 12,
+        "h": 4
       },
       "targets": [
         {
@@ -2425,6 +2425,56 @@
           ]
         },
         "textMode": "name"
+      }
+    },
+    {
+      "id": 27,
+      "type": "stat",
+      "title": "Running copies",
+      "description": "How many copies of each service send metrics.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "metrics"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 49,
+        "w": 12,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "metrics"
+          },
+          "expr": "count by (job) (present_over_time(process_uptime_seconds[1m]))",
+          "legendFormat": "{{job}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "textMode": "value_and_name"
       }
     }
   ],

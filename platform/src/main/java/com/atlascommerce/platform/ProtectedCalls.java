@@ -1,10 +1,14 @@
 package com.atlascommerce.platform;
 
-import io.github.resilience4j.bulkhead.Bulkhead;
+import static java.util.Comparator.comparingInt;
+
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import java.io.IOException;
 import java.net.ConnectException;
+import java.net.URI;
+import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpTimeoutException;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.http.HttpMethod;
@@ -13,9 +17,12 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.ClientHttpRequestExecution;
 import org.springframework.http.client.ClientHttpRequestInterceptor;
 import org.springframework.http.client.ClientHttpResponse;
+import org.springframework.http.client.support.HttpRequestWrapper;
 
 /**
- * Protects us from one system that does not answer.
+ * Shares our calls among all copies of one system, and protects us if one or all of them do not
+ * answer. A call goes to the copy for which the fewest calls are waiting, so a slow one gets less
+ * work. Each copy has its own circuit breaker, so a broken one soon gets none.
  *
  * <p>A call that we do not make fails like one without an answer, with an {@link IOException}. So
  * callers need to know nothing about this class.
@@ -26,6 +33,7 @@ class ProtectedCalls implements ClientHttpRequestInterceptor {
   private static final Set<Integer> DOWN = Set.of(502, 503, 504);
 
   private static final Set<HttpMethod> REPEATABLE = Set.of(HttpMethod.GET, HttpMethod.PUT);
+  private static final int ATTEMPTS = 2;
 
   static class NotCalledException extends IOException {
 
@@ -34,48 +42,86 @@ class ProtectedCalls implements ClientHttpRequestInterceptor {
     }
   }
 
-  private final CircuitBreaker breaker;
-  private final Bulkhead bulkhead;
+  private final String system;
+  private final ServiceCopies copies;
+  private final Protections protections;
 
-  ProtectedCalls(CircuitBreaker breaker, Bulkhead bulkhead) {
-    this.breaker = breaker;
-    this.bulkhead = bulkhead;
+  ProtectedCalls(String system, ServiceCopies copies, Protections protections) {
+    this.system = system;
+    this.copies = copies;
+    this.protections = protections;
   }
 
   @Override
   public ClientHttpResponse intercept(
       HttpRequest request, byte[] body, ClientHttpRequestExecution execution) throws IOException {
-    try {
-      return callOnce(request, body, execution);
-    } catch (IOException e) {
-      if (!canRepeat(request.getMethod(), e)) {
-        throw e;
+    var found = copies.of(request.getURI());
+    boolean onlyOne = found.size() == 1;
+    protections.forgetOthers(system, onlyOne ? List.of() : found.stream().map(this::name).toList());
+    IOException problem = null;
+    int attempts = 0;
+    for (URI copy : onlyOne ? List.of(found.getFirst(), found.getFirst()) : leastBusyFirst(found)) {
+      if (onlyOne && problem != null) {
+        pause();
       }
-      pause();
-      return callOnce(request, body, execution);
+      String name = onlyOne ? system : name(copy);
+      var bulkhead = protections.bulkhead(name);
+      if (attempts == ATTEMPTS || !bulkhead.tryAcquirePermission()) {
+        continue;
+      }
+      try {
+        var breaker = protections.breaker(name);
+        if (!breaker.tryAcquirePermission()) {
+          continue;
+        }
+        attempts++;
+        return call(breaker, at(copy, request), body, execution);
+      } catch (IOException e) {
+        problem = e;
+        if (!canRepeat(request.getMethod(), e, onlyOne)) {
+          break;
+        }
+      } finally {
+        bulkhead.onComplete();
+      }
     }
+    throw problem != null
+        ? problem
+        : new NotCalledException(system + " did not answer before, or too many calls already wait");
   }
 
-  private ClientHttpResponse callOnce(
-      HttpRequest request, byte[] body, ClientHttpRequestExecution execution) throws IOException {
-    if (!bulkhead.tryAcquirePermission()) {
-      throw new NotCalledException("Too many requests already wait for " + breaker.getName());
-    }
-    try {
-      return callIfClosed(request, body, execution);
-    } finally {
-      bulkhead.onComplete();
-    }
+  /** Copies that are equally busy keep their order, which changes with every call. */
+  private List<URI> leastBusyFirst(List<URI> found) {
+    return found.stream()
+        .sorted(
+            comparingInt(copy ->
+                -protections.bulkhead(name(copy)).getMetrics().getAvailableConcurrentCalls()))
+        .toList();
   }
 
-  private ClientHttpResponse callIfClosed(
-      HttpRequest request, byte[] body, ClientHttpRequestExecution execution) throws IOException {
-    if (!breaker.tryAcquirePermission()) {
-      throw new NotCalledException(breaker.getName() + " did not answer the last requests");
-    }
+  private String name(URI copy) {
+    return system + " " + copy.getAuthority();
+  }
+
+  private static HttpRequest at(URI copy, HttpRequest request) {
+    return new HttpRequestWrapper(request) {
+
+      @Override
+      public URI getURI() {
+        return copy;
+      }
+    };
+  }
+
+  private static ClientHttpResponse call(
+      CircuitBreaker breaker,
+      HttpRequest request,
+      byte[] body,
+      ClientHttpRequestExecution execution)
+      throws IOException {
     long start = breaker.getCurrentTimestamp();
     try {
-      var response = execution.execute(request, body);
+      var response = ReadResponse.of(execution.execute(request, body));
       HttpStatusCode status = response.getStatusCode();
       long time = breaker.getCurrentTimestamp() - start;
       if (DOWN.contains(status.value())) {
@@ -95,14 +141,17 @@ class ProtectedCalls implements ClientHttpRequestInterceptor {
   }
 
   /**
-   * One more attempt helps when a server has just restarted. After a timeout, it would only make
-   * customers wait longer, and give a slow system even more work.
+   * One more attempt helps when a server has just stopped or restarted. After a timeout, it would
+   * only make customers wait longer, and give a slow system even more work.
    */
-  private static boolean canRepeat(HttpMethod method, IOException problem) {
-    if (problem instanceof NotCalledException || problem instanceof HttpTimeoutException) {
+  private static boolean canRepeat(HttpMethod method, IOException problem, boolean sameCopy) {
+    // Without a connection, the system cannot have done anything.
+    if (problem instanceof HttpConnectTimeoutException) {
+      return !sameCopy;
+    }
+    if (problem instanceof HttpTimeoutException) {
       return false;
     }
-    // Without a connection, the system cannot have done anything.
     return problem instanceof ConnectException || REPEATABLE.contains(method);
   }
 

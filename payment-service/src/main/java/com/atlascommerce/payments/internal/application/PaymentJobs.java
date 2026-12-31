@@ -1,6 +1,8 @@
 package com.atlascommerce.payments.internal.application;
 
 import com.atlascommerce.payments.internal.persistence.RefundRepository;
+import com.atlascommerce.platform.JobLease;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -17,12 +19,17 @@ class PaymentJobs {
   private static final Logger log = LoggerFactory.getLogger(PaymentJobs.class);
   private static final int BATCH_SIZE = 100;
 
+  private final JobLease lease;
   private final RefundRepository refunds;
   private final RefundService refundService;
   private final ReconciliationService reconciliation;
 
   PaymentJobs(
-      RefundRepository refunds, RefundService refundService, ReconciliationService reconciliation) {
+      JobLease lease,
+      RefundRepository refunds,
+      RefundService refundService,
+      ReconciliationService reconciliation) {
+    this.lease = lease;
     this.refunds = refunds;
     this.refundService = refundService;
     this.reconciliation = reconciliation;
@@ -42,6 +49,9 @@ class PaymentJobs {
 
   @Scheduled(cron = "0 0 4 * * *", zone = "UTC")
   void reconcile() {
-    reconciliation.run();
+    // Every copy of this service gets here at the same time, but one report is enough.
+    if (lease.acquire("payment-reconciliation", Duration.ofHours(1))) {
+      reconciliation.run();
+    }
   }
 }

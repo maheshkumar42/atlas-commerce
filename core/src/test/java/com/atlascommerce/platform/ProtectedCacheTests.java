@@ -42,7 +42,7 @@ class ProtectedCacheTests {
       new ProtectedCache(
           redis,
           new Protections(
-                  new ProtectionSettings(true, 4, Duration.ofMinutes(1), 1),
+                  new ProtectionSettings(true, Duration.ofSeconds(10), 4, Duration.ofMinutes(1), 1),
                   new SimpleMeterRegistry())
               .breaker("redis"));
 

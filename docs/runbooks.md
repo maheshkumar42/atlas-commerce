@@ -43,7 +43,7 @@ was asleep.
    gateway and the core only pass on errors of others.
 2. Find examples in Grafana with `{ status = error }`.
 3. The panel **Systems that we do not call**, at the bottom, shows who stopped calling whom. That system
-   is the problem. After the repair, calls start again by themselves within about 10 seconds.
+   is the problem. After the repair, calls start again by themselves within about 5 seconds.
 4. 503 means that a service is down, 504 that it is too slow, and 500 that we have a bug.
 5. If it started with a new version, go back to the old one first, and look for the bug later.
 

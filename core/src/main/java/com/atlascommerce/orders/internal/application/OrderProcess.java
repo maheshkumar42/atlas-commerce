@@ -122,6 +122,25 @@ public class OrderProcess {
     return queries.get(id);
   }
 
+  /**
+   * For the job, which runs on several servers. The first one that locks the order plans its next
+   * attempt, so the others see that it is no longer due, and take another one.
+   */
+  void resumeIfDue(UUID id) {
+    boolean isOurs =
+        transaction.execute(status -> {
+          Order order = lock(id);
+          if (!order.isDue(Instant.now())) {
+            return false;
+          }
+          order.planNextAttempt(Instant.now());
+          return true;
+        });
+    if (isOurs) {
+      resume(id);
+    }
+  }
+
   /** Continues an unfinished order from its saved state, as far as possible. */
   void resume(UUID id) {
     // In a trace, this finds an order also when a job continues it much later.

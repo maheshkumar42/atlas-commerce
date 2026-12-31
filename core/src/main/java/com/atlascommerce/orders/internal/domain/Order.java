@@ -118,6 +118,11 @@ public class Order extends BaseEntity {
     return shippingAddress.equals(address) && getTotal().equals(total);
   }
 
+  /** Tells whether a job should continue this order now. */
+  public boolean isDue(Instant now) {
+    return nextAttemptAt != null && !nextAttemptAt.isAfter(now);
+  }
+
   /** Does nothing if no job has to continue the order. */
   public void planNextAttempt(Instant now) {
     if (nextAttemptAt != null) {

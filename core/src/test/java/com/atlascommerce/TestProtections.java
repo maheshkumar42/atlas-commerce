@@ -10,7 +10,8 @@ public final class TestProtections {
 
   public static final Protections OFF =
       new Protections(
-          new ProtectionSettings(false, 10, Duration.ofSeconds(10), 40), new SimpleMeterRegistry());
+          new ProtectionSettings(false, Duration.ofSeconds(10), 10, Duration.ofSeconds(10), 40),
+          new SimpleMeterRegistry());
 
   private TestProtections() {}
 }

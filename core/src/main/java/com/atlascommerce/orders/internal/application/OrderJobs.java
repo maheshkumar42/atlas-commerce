@@ -44,7 +44,7 @@ class OrderJobs {
     boolean worked = true;
     for (UUID id : due) {
       try {
-        process.resume(id);
+        process.resumeIfDue(id);
       } catch (UnavailableException e) {
         log.warn("Order {} has to wait: {}", id, e.getMessage());
         worked = false;

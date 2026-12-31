@@ -2,7 +2,6 @@ package com.atlascommerce.gateway;
 
 import static org.springframework.cloud.gateway.server.mvc.filter.AfterFilterFunctions.removeResponseHeader;
 import static org.springframework.cloud.gateway.server.mvc.filter.BeforeFilterFunctions.setPath;
-import static org.springframework.cloud.gateway.server.mvc.filter.BeforeFilterFunctions.uri;
 import static org.springframework.cloud.gateway.server.mvc.handler.GatewayRouterFunctions.route;
 import static org.springframework.cloud.gateway.server.mvc.handler.HandlerFunctions.http;
 import static org.springframework.web.servlet.function.RequestPredicates.GET;
@@ -95,18 +94,17 @@ class Routes {
   private RouterFunction<ServerResponse> to(String name, URI service, RequestPredicate requests) {
     return route()
         .route(requests, http())
-        .filter(protections.forCallsTo(name))
-        .before(uri(service))
+        .filter(protections.forCallsTo(name, service))
         // The gateway has already set the same one.
         .after(removeResponseHeader(CorrelationIdFilter.HEADER))
         .build();
   }
 
   /** The page with the API documentation reads these. In production, the services have none. */
-  private static RouterFunction<ServerResponse> docs(String name, URI service) {
+  private RouterFunction<ServerResponse> docs(String name, URI service) {
     return route()
         .route(GET("/docs/" + name), http())
-        .before(uri(service))
+        .filter(protections.forCallsTo(name, service))
         .before(setPath("/v3/api-docs"))
         .after(removeResponseHeader(CorrelationIdFilter.HEADER))
         .build();

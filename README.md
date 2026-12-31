@@ -115,11 +115,19 @@ See what customers notice while a part of Atlas does not answer:
 load-test/outages.py
 ```
 
+The same if only one of two copies of the core and the catalog breaks:
+
+```bash
+load-test/outages.py --copies 2
+```
+
 To run everything in containers instead:
 
 ```bash
 docker compose --profile app up -d --build
 ```
+
+To try two copies of the core and the catalog, add `--scale core=2 --scale catalog-service=2`.
 
 ## Test
 

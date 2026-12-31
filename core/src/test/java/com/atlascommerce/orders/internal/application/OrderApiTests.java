@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
 import com.atlascommerce.FakeCatalogService;
@@ -16,6 +19,7 @@ import com.atlascommerce.inventory.StockReservations;
 import com.atlascommerce.orders.internal.domain.Address;
 import com.atlascommerce.orders.internal.domain.OrderState;
 import com.atlascommerce.orders.internal.persistence.OrderRepository;
+import com.atlascommerce.payments.PaymentStatus;
 import com.atlascommerce.payments.Payments;
 import com.atlascommerce.platform.AuditLog;
 import com.atlascommerce.platform.Money;
@@ -456,6 +460,21 @@ class OrderApiTests {
     assertThat(order.state()).isEqualTo(OrderState.CANCELLED);
     assertThat(FakePaymentService.moneyOf(order.id().toString())).isEqualTo("[]");
     assertThat(reservedUnits()).isZero();
+  }
+
+  /** Both have found the order at the same moment. */
+  @Test
+  void twoServersDoNotRepeatEachOthersWork() {
+    fillCart(5, 2);
+    UUID id = UUID.fromString(read(place(key, "49.19", "tok_unavailable"), "$.id"));
+    update(id.toString(), "next_attempt_at = now() - interval '1 minute'");
+    var provider = mock(Payments.class);
+    when(provider.authorize(any(), any(), any())).thenReturn(PaymentStatus.UNKNOWN);
+
+    process(stock, provider).resumeIfDue(id);
+    process(stock, provider).resumeIfDue(id);
+
+    verify(provider, times(1)).authorize(any(), any(), any());
   }
 
   @ParameterizedTest

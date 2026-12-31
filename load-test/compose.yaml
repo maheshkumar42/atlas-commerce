@@ -1,5 +1,30 @@
 # Used by run.py together with ../compose.yaml. Other ports and limits than for development, so that
 # both can run at the same time.
+
+# Only with "--copies". The other services run outside of Docker, to save memory.
+x-service: &service
+  image: eclipse-temurin:25-jdk
+  entrypoint: [java, -Xmx192m, -Dsun.net.inetaddr.ttl=5, -jar, /app.jar]
+  mem_limit: 512m
+  environment:
+    SERVER_PORT: 8080
+    METRICS_ENABLED: "true"
+    MANAGEMENT_OTLP_METRICS_EXPORT_STEP: 5s
+    NOTIFICATION_SERVICE_URL: http://host.docker.internal:28081
+    PAYMENT_SERVICE_URL: http://host.docker.internal:28083
+    FULFILLMENT_SERVICE_URL: http://host.docker.internal:28084
+    INVENTORY_SERVICE_URL: http://host.docker.internal:28086
+    IDENTITY_SERVICE_URL: http://host.docker.internal:28087
+    # All customers of the test have the same IP address.
+    ATLAS_RATELIMIT_REQUESTSPERMINUTE: "100000000"
+    ATLAS_RATELIMIT_AUTHREQUESTSPERMINUTE: "100000000"
+  healthcheck:
+    test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8080 && printf 'GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
+    interval: 2s
+    timeout: 3s
+    start_period: 90s
+    retries: 5
+
 services:
   postgres:
     mem_limit: 512m
@@ -22,3 +47,18 @@ services:
   prometheus:
     mem_limit: 256m
     ports: !override ["127.0.0.1:29090:9090"]
+  gateway:
+    <<: *service
+    build: !reset null
+    volumes: ["${GATEWAY_JAR}:/app.jar:ro"]
+    ports: !override ["127.0.0.1:28080:8080"]
+  core:
+    <<: *service
+    build: !reset null
+    cpus: ${COPY_CPUS}
+    volumes: ["${CORE_JAR}:/app.jar:ro"]
+  catalog-service:
+    <<: *service
+    build: !reset null
+    cpus: ${COPY_CPUS}
+    volumes: ["${CATALOG_SERVICE_JAR}:/app.jar:ro"]

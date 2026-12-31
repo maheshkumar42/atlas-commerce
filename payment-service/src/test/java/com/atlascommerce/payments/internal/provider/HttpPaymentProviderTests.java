@@ -34,7 +34,8 @@ class HttpPaymentProviderTests {
 
   private static final Protections NO_PROTECTION =
       new Protections(
-          new ProtectionSettings(false, 10, Duration.ofSeconds(10), 40), new SimpleMeterRegistry());
+          new ProtectionSettings(false, Duration.ofSeconds(10), 10, Duration.ofSeconds(10), 40),
+          new SimpleMeterRegistry());
 
   private HttpServer server;
   private HttpPaymentProvider provider;
@@ -74,7 +75,8 @@ class HttpPaymentProviderTests {
 
   @Test
   void customersDoNotWaitForAProviderThatIsDown() {
-    var settings = new ProtectionSettings(true, 4, Duration.ofMinutes(1), 40);
+    var settings =
+        new ProtectionSettings(true, Duration.ofSeconds(10), 4, Duration.ofMinutes(1), 40);
     provider =
         new HttpPaymentProvider(
             new ProviderSettings(
