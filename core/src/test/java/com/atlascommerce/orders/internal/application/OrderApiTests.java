@@ -67,6 +67,7 @@ class OrderApiTests {
   @Autowired private AuditLog audit;
   @Autowired private TransactionTemplate transaction;
   @Autowired private OrderSettings settings;
+  @Autowired private OrderMeasurements measurements;
 
   private final UUID customer = UUID.randomUUID();
   private final UUID key = UUID.randomUUID();
@@ -373,6 +374,9 @@ class OrderApiTests {
     fillCart(5, 2);
     String id = read(place(key, "49.19", "tok_lost_response"), "$.id");
     assertThat(stuck(id)).containsExactly("The payment provider did not answer.");
+    double before = measuredStuck();
+    update(id, "created_at = now() - interval '1 hour'");
+    assertThat(measuredStuck()).isEqualTo(before + 1);
     assertThat(send(HttpMethod.GET, "/orders/" + id, "")).bodyText().doesNotContain("problem");
 
     var retried = manage(HttpMethod.POST, "/managed-orders/" + id + "/retry", "");
@@ -638,6 +642,11 @@ class OrderApiTests {
         .param("hours", hours)
         .param("id", id)
         .update();
+  }
+
+  /** What operators see. Orders of other tests can be included. */
+  private double measuredStuck() {
+    return measurements.measurements().getFirst().source().get().doubleValue();
   }
 
   /** Runs the job as if the waiting time of the order was over. */

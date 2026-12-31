@@ -18,7 +18,7 @@ the cart, the orders and the reports.
 ## Technology
 
 Java 25, Spring Boot 4, Spring Modulith, PostgreSQL, Redis, Kafka, Flyway,
-OpenTelemetry, Grafana, Testcontainers and Docker.
+OpenTelemetry, Prometheus, Grafana, Testcontainers and Docker.
 
 ## Run locally
 
@@ -90,7 +90,8 @@ Watch the events of orders arrive:
 docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:19092 --topic atlas.orders --from-beginning --formatter-property print.headers=true
 ```
 
-Follow an order through all services, as [observability](docs/observability.md) describes:
+See how Atlas is doing at http://localhost:3000, and follow an order through all services, as
+[observability](docs/observability.md) describes:
 
 ```bash
 docker compose --profile monitoring up -d

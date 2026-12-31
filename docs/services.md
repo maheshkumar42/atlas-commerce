@@ -109,7 +109,8 @@ A service finds another one by its name, such as `http://core:8080`. Docker and 
 name into an address.
 
 `/actuator/health/readiness` tells whether a service can take requests. It does not ask other
-services. Otherwise, one broken service would make all of them look broken.
+services. Otherwise, one broken service would make all of them look broken. [Observability](observability.md)
+explains the other health checks.
 
 ## Deploying one service
 

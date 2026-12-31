@@ -1,5 +1,6 @@
 package com.atlascommerce.platform;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import java.util.UUID;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.common.config.TopicConfig;
@@ -9,6 +10,8 @@ import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Saves events in the database first. The {@link EventRelay} then sends them to Kafka. */
@@ -18,11 +21,13 @@ public class EventOutbox {
   private final JdbcClient jdbc;
   private final JsonMapper json;
   private final TraceParent trace;
+  private final MeterRegistry metrics;
 
-  EventOutbox(JdbcClient jdbc, JsonMapper json, TraceParent trace) {
+  EventOutbox(JdbcClient jdbc, JsonMapper json, TraceParent trace, MeterRegistry metrics) {
     this.jdbc = jdbc;
     this.json = json;
     this.trace = trace;
+    this.metrics = metrics;
   }
 
   /** Kafka keeps the events forever, so that consumers can read all of them again. */
@@ -55,5 +60,20 @@ public class EventOutbox {
         .param("correlationId", MDC.get(CorrelationIdFilter.MDC_KEY))
         .param("traceParent", trace.current())
         .update();
+    countAfterCommit(event.type());
+  }
+
+  /**
+   * Events are what happens in the business, so counting them here measures orders, payments and
+   * shipments in one place. After a crash, a few can be missing. The reports are exact.
+   */
+  private void countAfterCommit(String type) {
+    TransactionSynchronizationManager.registerSynchronization(
+        new TransactionSynchronization() {
+          @Override
+          public void afterCommit() {
+            metrics.counter("atlas.events", "type", type).increment();
+          }
+        });
   }
 }

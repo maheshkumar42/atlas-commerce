@@ -1,0 +1,5 @@
+# Stores numbers over time. The services send them here, so there is no list of services.
+storage:
+  tsdb:
+    # Several services send at the same time, so numbers can arrive a little late.
+    out_of_order_time_window: 5m

@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: Atlas
+    # Change dashboards in the files, because Grafana would lose changes made on its page.
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/provisioning/dashboards

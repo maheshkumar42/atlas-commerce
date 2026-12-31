@@ -646,3 +646,26 @@ and link to its replacement.
   find the logs, but show no times.
 - **Consequences:** One more column in the outbox. Recording every request is fine for development.
   With many customers, `TRACING_SAMPLE` must be much lower, and then some requests have no trace.
+
+## ADR-054: Services send their metrics, instead of being asked for them
+
+- **Status:** Accepted
+- **Context:** Prometheus usually asks every service for its numbers. Then it needs a list of all
+  services, and each of them, also the gateway, has a page with internal numbers to protect.
+- **Decision:** Services send their metrics with OpenTelemetry, as they do with traces.
+- **Alternatives:** The page `/actuator/prometheus` on a second port. It is more common, and
+  Prometheus notices when a service does not answer.
+- **Consequences:** Nothing new can be reached from outside. A service that stops only becomes
+  silent, so an alert must look for missing numbers.
+
+## ADR-055: Only `/actuator/health` checks other systems
+
+- **Status:** Accepted
+- **Context:** If the readiness of a service included Kafka, an outage of Kafka would take all
+  services away from customers, although orders still work without it.
+- **Decision:** Liveness and readiness look only at the service itself. `/actuator/health` and the
+  dashboard show the database, Kafka, Redis and the mail server.
+- **Alternatives:** Including only the database in the readiness. All copies of a service share one
+  database, so there would be no other copy to send requests to. Clients get a clear 503 this way.
+- **Consequences:** `/actuator/health` can answer with 503 while the service works. Load balancers
+  must use the readiness.

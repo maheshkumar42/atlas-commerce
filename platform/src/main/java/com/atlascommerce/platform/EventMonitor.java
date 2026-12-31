@@ -1,26 +1,26 @@
 package com.atlascommerce.platform;
 
+import io.micrometer.core.instrument.Tags;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
-import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.OffsetSpec;
 import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.TopicPartition;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /** Shows whether events are stuck, before they reach Kafka or after. */
 @Component
-class EventMonitor {
+class EventMonitor implements Measured {
 
   private static final Logger log = LoggerFactory.getLogger(EventMonitor.class);
 
@@ -41,12 +41,15 @@ class EventMonitor {
   private record Outbox(long unsent, Instant oldestUnsent) {}
 
   private final JdbcClient jdbc;
-  private final KafkaAdmin kafka;
+  private final KafkaConnection kafka;
   private final List<EventConsumer> consumers;
   private final DeadLetters deadLetters;
 
   EventMonitor(
-      JdbcClient jdbc, KafkaAdmin kafka, List<EventConsumer> consumers, DeadLetters deadLetters) {
+      JdbcClient jdbc,
+      KafkaConnection kafka,
+      List<EventConsumer> consumers,
+      DeadLetters deadLetters) {
     this.jdbc = jdbc;
     this.kafka = kafka;
     this.consumers = consumers;
@@ -63,6 +66,40 @@ class EventMonitor {
                 new ConsumerStatus(
                     consumer.name(), countWaiting(consumer), deadLetters.count(consumer.name())))
             .toList());
+  }
+
+  @Override
+  public List<Measurement> measurements() {
+    var all = new ArrayList<Measurement>();
+    all.add(
+        new Measurement(
+            "atlas.outbox.delay.seconds",
+            "How long the oldest event has been waiting to be sent to Kafka",
+            () -> {
+              var oldest = findOutbox().oldestUnsent();
+              return oldest == null
+                  ? 0
+                  : Math.max(0, Duration.between(oldest, Instant.now()).toSeconds());
+            }));
+    for (EventConsumer consumer : consumers) {
+      var tags = Tags.of("consumer", consumer.name());
+      all.add(
+          new Measurement(
+              "atlas.consumer.waiting",
+              "Events in Kafka that the consumer has not handled yet",
+              tags,
+              () -> {
+                Long waiting = countWaiting(consumer);
+                return waiting == null ? Double.NaN : waiting;
+              }));
+      all.add(
+          new Measurement(
+              "atlas.dead.letters",
+              "Events that the consumer could not handle",
+              tags,
+              () -> deadLetters.count(consumer.name())));
+    }
+    return all;
   }
 
   @Scheduled(initialDelay = 1, fixedDelay = 5, timeUnit = TimeUnit.MINUTES)
@@ -92,7 +129,8 @@ class EventMonitor {
   }
 
   private Long countWaiting(EventConsumer consumer) {
-    try (var admin = Admin.create(kafka.getConfigurationProperties())) {
+    try {
+      var admin = kafka.get();
       var partitions =
           admin
               .describeTopics(consumer.topics())

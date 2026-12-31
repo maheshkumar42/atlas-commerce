@@ -2,6 +2,7 @@ package com.atlascommerce.notifications.internal.application;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
 import com.atlascommerce.Contracts;
@@ -48,6 +49,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Import(ServiceTestConfiguration.class)
 class NotificationTests {
 
+  @Autowired private NotificationMeasurements measurements;
   @Autowired private NotificationConsumer consumer;
   @Autowired private NotificationSender sender;
   @Autowired private NotificationService service;
@@ -190,6 +192,9 @@ class NotificationTests {
     sender.sendDue();
     var failed = find(State.FAILED).getFirst();
     assertThat(failed.nextAttemptAt()).isNull();
+    assertThat(measurements.measurements())
+        .extracting(found -> found.tags().toString(), found -> found.source().get().longValue())
+        .containsExactly(tuple("[tag(state=PENDING)]", 0L), tuple("[tag(state=FAILED)]", 1L));
 
     mail.setBroken(false);
     sender.sendDue();

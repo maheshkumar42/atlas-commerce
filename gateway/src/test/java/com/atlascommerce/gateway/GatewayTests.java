@@ -160,6 +160,8 @@ class GatewayTests {
         "/internal/v1/products?sku=SKU-1",
         "/.well-known/jwks.json",
         "/actuator/env",
+        "/actuator/metrics",
+        "/actuator/prometheus",
         "/v3/api-docs/core",
         "/docs/unknown",
         "/api/v2/orders",

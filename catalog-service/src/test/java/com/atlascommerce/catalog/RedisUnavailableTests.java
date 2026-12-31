@@ -3,7 +3,10 @@ package com.atlascommerce.catalog;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.atlascommerce.CatalogServiceTestConfiguration;
+import com.atlascommerce.platform.Measured;
 import com.jayway.jsonpath.JsonPath;
+import io.micrometer.core.instrument.Tags;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,6 +30,7 @@ import org.testcontainers.containers.GenericContainer;
 class RedisUnavailableTests {
 
   @Autowired private MockMvcTester mvc;
+  @Autowired private List<Measured> measured;
   @Autowired private GenericContainer<?> redisContainer;
 
   @Test
@@ -42,13 +46,30 @@ class RedisUnavailableTests {
         "/api/v1/products/" + read(send(HttpMethod.POST, "/api/v1/products", product), "$.id");
     assertThat(mvc.get().uri(uri)).hasStatusOk();
 
+    assertThat(measuredRedis()).containsExactly(1);
+
     redisContainer.stop();
 
     assertThat(mvc.get().uri(uri)).hasStatusOk();
     assertThat(send(HttpMethod.PUT, uri + "/price", "{\"price\": 12.00, \"version\": 0}"))
         .hasStatusOk();
     assertThat(mvc.get().uri(uri)).bodyJson().extractingPath("$.price.amount").isEqualTo(12.0);
-    assertThat(mvc.get().uri("/actuator/health")).hasStatusOk();
+    assertThat(mvc.get().uri("/actuator/health/readiness")).hasStatusOk();
+    assertThat(mvc.get().uri("/actuator/health"))
+        .hasStatus(503)
+        .bodyJson()
+        .extractingPath("$.components.redis.status")
+        .isEqualTo("DOWN");
+    assertThat(measuredRedis()).containsExactly(0);
+  }
+
+  /** What operators see in Grafana. */
+  private List<Number> measuredRedis() {
+    return measured.stream()
+        .flatMap(source -> source.measurements().stream())
+        .filter(found -> found.tags().equals(Tags.of("dependency", "redis")))
+        .<Number>map(found -> found.source().get())
+        .toList();
   }
 
   private MvcTestResult send(HttpMethod method, String uri, String body) {

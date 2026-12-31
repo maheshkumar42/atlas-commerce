@@ -9,3 +9,16 @@ datasources:
       # Draws which service called which one.
       nodeGraph:
         enabled: true
+
+  - name: Metrics
+    uid: metrics
+    type: prometheus
+    url: http://prometheus:9090
+    jsonData:
+      httpMethod: POST
+      # How often the services send numbers.
+      timeInterval: 15s
+      # A click on a point in a chart opens the trace of that request.
+      exemplarTraceIdDestinations:
+        - name: trace_id
+          datasourceUid: traces

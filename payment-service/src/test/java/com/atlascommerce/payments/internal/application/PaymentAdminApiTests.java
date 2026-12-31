@@ -51,6 +51,7 @@ class PaymentAdminApiTests {
   @Autowired private PaymentJobs jobs;
   @Autowired private ReconciliationService reconciliation;
   @Autowired private AuditLog audit;
+  @Autowired private PaymentMeasurements measurements;
   @Autowired private JdbcClient jdbc;
 
   private final UUID orderId = UUID.randomUUID();
@@ -197,6 +198,8 @@ class PaymentAdminApiTests {
 
     update("state = 'CAPTURED', refund_total = 0, authorization_id = 'auth_' || id");
     var result = reconciliation.run(laterToday());
+    assertThat(measurements.measurements().getFirst().source().get())
+        .isEqualTo(result.discrepancies().size());
     assertThat(result.discrepancies())
         .filteredOn(found -> found.orderId().equals(orderId.toString()))
         .extracting(Discrepancy::type)

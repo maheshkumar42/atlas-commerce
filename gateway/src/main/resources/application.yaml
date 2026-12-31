@@ -68,6 +68,9 @@ management:
       # Which part of the requests we record. With many customers, use much less.
       probability: ${TRACING_SAMPLE:1.0}
   opentelemetry:
+    resource-attributes:
+      # Tells apart several copies of a service. In a container, it is the ID of the container.
+      "[service.instance.id]": ${HOSTNAME:local}
     tracing:
       export:
         otlp:
@@ -75,7 +78,17 @@ management:
   otlp:
     metrics:
       export:
-        enabled: false
+        # Off, because it needs Prometheus, which starts together with Tempo.
+        enabled: ${METRICS_ENABLED:false}
+        url: ${METRICS_URL:http://localhost:9090/api/v1/otlp/v1/metrics}
+        step: 15s
+        base-time-unit: seconds
+  metrics:
+    distribution:
+      slo:
+        # Counts the requests that were faster than each of these.
+        http.server.requests: 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2500ms, 5s, 10s
+        http.client.requests: 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2500ms, 5s, 10s
   observations:
     enable:
       # These would add several steps to every request, and a trace for every run of a job.

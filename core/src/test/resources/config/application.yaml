@@ -4,3 +4,14 @@ atlas:
     secret: test-only-secret
   jobs:
     enabled: false
+
+# Tests never send metrics or traces, whatever .env says. Otherwise, they would appear in Grafana.
+management:
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  tracing:
+    export:
+      otlp:
+        enabled: false

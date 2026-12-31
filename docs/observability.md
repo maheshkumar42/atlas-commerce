@@ -1,6 +1,56 @@
 # Observability
 
-How to find out what happened to a request or an order.
+How to see whether Atlas is well, and to find out what happened to a request or an order.
+
+| Question | Where to look |
+|---|---|
+| Is something wrong, and since when? | Metrics: the dashboard in Grafana |
+| What does a service need, and is it down? | `/actuator/health` of the service |
+| Where did this request spend its time or fail? | Traces |
+| Why did it fail? | Logs |
+
+## Metrics
+
+Start Prometheus, which stores numbers, together with Tempo and Grafana:
+
+```bash
+docker compose --profile monitoring up -d
+```
+
+Set `METRICS_ENABLED=true` in `.env` and restart the services. Then open http://localhost:3000. The
+dashboard starts with the question whether everything is all right:
+
+| If this looks wrong | It means |
+|---|---|
+| Failed requests, or slow ones | The charts below show which service it is |
+| Stuck orders | A job tries again, but it does not work. See `GET /api/v1/managed-orders/stuck` |
+| Dead letters | A consumer has a bug, or an event is broken. See [events](events.md) |
+| Payment discrepancies | We and the payment provider disagree about money |
+| Events waiting in the outbox | Kafka is down, or no server sends events |
+| Orders are placed but not confirmed | Inventory, payments or the provider do not answer |
+
+A dot in a chart of response times is one request. Click on it to open its trace.
+
+Metrics are for noticing problems. After a crash, a few orders can be missing in them. The reports
+are exact.
+
+### Adding a metric
+
+- **How often something happens:** publish an event. `EventOutbox` counts all of them.
+- **How much of something there is:** add a bean that implements `Measured`.
+- Never use an ID, an email or anything else with many values as a tag. Each value costs memory
+  forever. IDs belong in traces.
+
+## Health
+
+| Path | Question | If the answer is no |
+|---|---|---|
+| `/actuator/health/liveness` | Does the process work? | Restart it |
+| `/actuator/health/readiness` | Can it take requests? | Send none until it can |
+| `/actuator/health` | Does everything work that it needs? | Somebody should look |
+
+Only the last one checks the database, Kafka, Redis and the mail server. A restart does not repair
+them, and without Redis or Kafka, customers can still order.
 
 ## Traces
 
@@ -56,8 +106,11 @@ The gateway ignores traces that clients send, and the payment provider does not 
 
 | Variable | Meaning |
 |---|---|
+| `METRICS_ENABLED` | Sends metrics to Prometheus every 15 seconds. Off by default |
+| `METRICS_URL` | The address of Prometheus, or of any other tool that understands OpenTelemetry |
 | `TRACING_ENABLED` | Sends traces to Tempo. Off by default |
 | `TRACING_SAMPLE` | Which part of the requests is recorded, from 0 to 1. The default is 1 |
 | `TRACING_URL` | The address of Tempo, or of any other tool that understands OpenTelemetry |
 
-While Tempo is down, Atlas works as usual, and those traces are lost.
+While Tempo or Prometheus is down, Atlas works as usual. Those traces and numbers are lost, and
+each service logs a warning every 15 seconds.
