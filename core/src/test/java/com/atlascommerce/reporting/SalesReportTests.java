@@ -1,6 +1,7 @@
 package com.atlascommerce.reporting;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 import com.atlascommerce.Contracts;
 import com.atlascommerce.TestcontainersConfiguration;
@@ -109,6 +110,18 @@ class SalesReportTests {
             {"day":"2026-12-01","orders":3,"confirmed":1,"cancelled":1,"rejected":1,\
             "confirmedTotal":40.00,"captured":40.00,"refunded":7.50}]\
             """);
+  }
+
+  /** Also those that it does not need, because they arrive too. */
+  @Test
+  void understandsEveryEventInTheContracts() {
+    var time = Instant.parse(DAY + "T10:00:00Z");
+    for (String type : Contracts.eventTypes()) {
+      String content = Contracts.event(type).get("content").toString();
+      assertThatCode(() -> sales.handle(new ReceivedEvent(UUID.randomUUID(), type, time, content)))
+          .as(type)
+          .doesNotThrowAnyException();
+    }
   }
 
   @Test

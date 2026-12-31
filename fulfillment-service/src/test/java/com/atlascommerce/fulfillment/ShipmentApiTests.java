@@ -95,6 +95,29 @@ class ShipmentApiTests {
   }
 
   @Test
+  void aParcelThatDoesNotArriveTellsWhy() {
+    String id = request();
+    step(id, "pick");
+    step(id, "pack");
+    shipments.release(orderId);
+    assertThat(post(picker, id, "fail", "{\"reason\": \"Lost\"}"))
+        .as("not on its way yet")
+        .hasStatus(HttpStatus.CONFLICT);
+    post(picker, id, "ship", SHIP);
+
+    for (int repeat = 0; repeat < 2; repeat++) {
+      assertThat(post(picker, id, "fail", "{\"reason\": \"Lost\"}")).hasStatusOk();
+    }
+
+    assertThat(this.<String>read(list("/" + id), "$.state")).isEqualTo("DELIVERY_FAILED");
+    assertThat(shipments.find(orderId).orElseThrow().updates().getLast().note()).isEqualTo("Lost");
+    assertThat(events())
+        .containsExactly(
+            "shipment.packed.v1", "shipment.shipped.v1", "shipment.delivery-failed.v1");
+    assertThat(step(id, "deliver")).hasStatus(HttpStatus.CONFLICT);
+  }
+
+  @Test
   void onlyOnePersonPicksAParcel() throws Exception {
     String id = request();
     var together = new CyclicBarrier(2);

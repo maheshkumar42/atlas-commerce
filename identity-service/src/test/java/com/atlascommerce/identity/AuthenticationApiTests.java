@@ -20,6 +20,8 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -118,6 +120,12 @@ class AuthenticationApiTests {
     assertThat(refresh(second)).hasStatus(HttpStatus.UNAUTHORIZED);
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"nonsense", "a.b", "00000000-0000-0000-0000-000000000000.x"})
+  void aRefreshTokenThatWeNeverCreatedIsRejected(String token) {
+    assertThat(refresh(token)).hasStatus(HttpStatus.UNAUTHORIZED);
+  }
+
   /** Several rounds, because one round could pass by luck. */
   @RepeatedTest(10)
   void aRefreshTokenWorksOnlyOnceEvenAtTheSameTime() throws Exception {
@@ -204,6 +212,26 @@ class AuthenticationApiTests {
     assertThat(send(HttpMethod.POST, "/users/" + id + "/deactivate", "", admin)).hasStatusOk();
     assertThat(login()).hasStatus(HttpStatus.UNAUTHORIZED);
     assertThat(refresh(customerRefreshToken)).hasStatus(HttpStatus.UNAUTHORIZED);
+  }
+
+  @Test
+  void anAdministratorFindsAPersonAndLetsThemInAgain() {
+    String id = read(register(), "$.id");
+    String admin = read(login("admin@example.com", "test-only-password"), "$.accessToken");
+    send(HttpMethod.POST, "/users/" + id + "/deactivate", "", admin);
+
+    var search = "{\"email\": \"%s\"}".formatted(email.toUpperCase());
+    var found = send(HttpMethod.POST, "/users/search", search, admin);
+    assertThat(read(found, "$.id")).isEqualTo(id);
+    assertThat(found).bodyJson().extractingPath("$.active").isEqualTo(false);
+    assertThat(send(HttpMethod.POST, "/users/search", search.replace("USER", "NOBODY"), admin))
+        .hasStatus(HttpStatus.NOT_FOUND);
+
+    assertThat(send(HttpMethod.POST, "/users/" + id + "/activate", "", admin)).hasStatusOk();
+    var user = get("/users/" + id, admin);
+    assertThat(read(user, "$.email")).isEqualTo(email);
+    assertThat(user).bodyJson().extractingPath("$.active").isEqualTo(true);
+    assertThat(login()).hasStatusOk();
   }
 
   @Test

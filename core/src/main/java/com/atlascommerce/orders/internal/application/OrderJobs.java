@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
 class OrderJobs {
 
   private static final Logger log = LoggerFactory.getLogger(OrderJobs.class);
-  private static final int BATCH_SIZE = 100;
+  static final int BATCH_SIZE = 100;
 
   /** After this time, a short outage is no longer the likely reason. */
   private static final Duration LONG = Duration.ofHours(1);

@@ -135,6 +135,14 @@ To try two copies of the core and the catalog, add `--scale core=2 --scale catal
 ./mvnw verify
 ```
 
+See which code the tests never run:
+
+```bash
+scripts/coverage.py --lines core
+```
+
+[Testing](docs/testing.md) explains which kind of test is for what.
+
 ## Documentation
 
 - [Product requirements](docs/prd.md)

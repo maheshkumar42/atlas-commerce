@@ -66,6 +66,20 @@ class CatalogApiTests {
   }
 
   @Test
+  void renamesACategory() {
+    String uri = "/api/v1/categories/" + createCategory();
+    String name = "Name " + UUID.randomUUID();
+    String rename = "{\"name\": \"%s\", \"version\": 0}".formatted(name);
+
+    assertThat(put(uri, rename)).hasStatusOk();
+    assertThat(read(mvc.get().uri(uri).exchange(), "$.name")).isEqualTo(name);
+    assertThat(put(uri, rename)).as("based on old data").hasStatus(HttpStatus.CONFLICT);
+    assertThat(put("/api/v1/categories/" + createCategory(), rename))
+        .as("the name of another category")
+        .hasStatus(HttpStatus.CONFLICT);
+  }
+
+  @Test
   void rejectsInvalidPrices() {
     String categoryId = createCategory();
 

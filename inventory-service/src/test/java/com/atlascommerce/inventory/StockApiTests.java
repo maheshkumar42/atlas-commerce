@@ -124,6 +124,31 @@ class StockApiTests {
   }
 
   @Test
+  void aWarehouseThatOpensAgainReceivesStock() {
+    String warehouse = "/api/v1/warehouses/" + warehouseId;
+    mvc.post().uri(warehouse + "/deactivate").exchange();
+
+    var opened = mvc.post().uri(warehouse + "/activate").exchange();
+
+    assertThat(opened).hasStatusOk().bodyJson().extractingPath("$.active").isEqualTo(true);
+    assertThat(change("receipts", 1)).hasStatusOk();
+  }
+
+  @Test
+  void wrongNumbersAreFoundAndRepairedFromTheLedger() {
+    change("receipts", 10);
+    jdbc.sql("UPDATE inventory.stock_item SET on_hand = 9 WHERE sku = ?").param(sku).update();
+    assertThat(mvc.get().uri("/api/v1/stock/discrepancies")).bodyText().contains(sku);
+
+    var rebuilt =
+        mvc.post().uri("/api/v1/stock/" + sku + "/rebuild?warehouseId=" + warehouseId).exchange();
+
+    assertThat(rebuilt).hasStatusOk().bodyJson().extractingPath("$.available").isEqualTo(10);
+    assertThat(mvc.get().uri("/api/v1/stock/discrepancies")).bodyText().doesNotContain(sku);
+    assertLedgerMatchesStock(10);
+  }
+
+  @Test
   void rejectsInvalidRequests() {
     assertThat(change("receipts", 0)).hasStatus(HttpStatus.BAD_REQUEST);
     assertThat(change("receipts", -1)).hasStatus(HttpStatus.BAD_REQUEST);

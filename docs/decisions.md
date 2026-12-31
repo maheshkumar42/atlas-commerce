@@ -728,3 +728,16 @@ and link to its replacement.
 - **Consequences:** Each caller knows only its own calls. The first calls to a frozen copy still wait for
   the timeout. In Kubernetes, the services must be headless. A call over HTTPS always uses the name, so
   something else must share it. The gateway itself still has one copy.
+
+## ADR-060: Coverage finds forgotten code, but is not a goal
+
+- **Status:** Accepted
+- **Context:** After 13 phases, nobody could say which code no test runs. A measurement showed that 96% of
+  the lines run. Among the others was SQL that had never run anywhere, such as the hourly cleanup of
+  login attempts, and the email about a rejected order.
+- **Decision:** `scripts/coverage.py` measures all services when somebody wants to know. We read the list
+  of lines, and write a test where a mistake would hurt. We check new tests by breaking the code.
+- **Alternatives:** A minimum in CI: it is easy to reach with tests that check nothing, and it blocks good
+  changes. Mutation testing in CI, which breaks the code automatically: with real databases, it
+  would take hours.
+- **Consequences:** Coverage can go down without anybody noticing. Then the next look at the list finds it.

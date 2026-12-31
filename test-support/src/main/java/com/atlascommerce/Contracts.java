@@ -1,6 +1,10 @@
 package com.atlascommerce;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.TreeMap;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -15,6 +19,20 @@ public final class Contracts {
 
   public static JsonNode event(String type) {
     return read("events", type);
+  }
+
+  /** The types of all events, so that a test cannot forget a new one. */
+  public static List<String> eventTypes() {
+    try (var files = Files.list(FOLDER.resolve("events"))) {
+      return files
+          .map(file -> file.getFileName().toString())
+          .filter(name -> name.endsWith(".json"))
+          .map(name -> name.substring(0, name.length() - ".json".length()))
+          .sorted()
+          .toList();
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
   }
 
   public static JsonNode http(String name) {

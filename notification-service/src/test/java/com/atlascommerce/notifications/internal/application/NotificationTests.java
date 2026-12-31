@@ -2,6 +2,7 @@ package com.atlascommerce.notifications.internal.application;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
@@ -19,15 +20,20 @@ import com.atlascommerce.platform.EventInbox;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
+import java.util.stream.Collectors;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpMethod;
@@ -45,6 +51,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>All events come from the folder "contracts", so we can read what the core really sends.
  */
 @SpringBootTest
+@ExtendWith(OutputCaptureExtension.class)
 @AutoConfigureMockMvc
 @Import(ServiceTestConfiguration.class)
 class NotificationTests {
@@ -98,6 +105,63 @@ class NotificationTests {
     assertThat(mail.next(email).getText()).contains("Nobody was home.");
     assertThat(mail.next(email).getText()).contains("49.10 USD");
     assertThat(mail.isEmpty(email)).isTrue();
+  }
+
+  @Test
+  void explainsWhyAnOrderWasRejected() throws Exception {
+    receive("order.placed.v1", Instant.now());
+    receive("order.rejected.v1", Instant.now());
+
+    sender.sendDue();
+
+    var rejected = mail.next(email);
+    assertThat(rejected.getSubject()).isEqualTo("We cannot accept your order");
+    assertThat(rejected.getText()).contains("Why", "You paid nothing.");
+  }
+
+  /** Fails for a new event, until somebody decides here whether customers get an email. */
+  @Test
+  void everyEventLeadsToTheRightEmailOrToNone() {
+    var emails = new TreeMap<String, String>();
+    for (String type : Contracts.eventTypes()) {
+      UUID order = UUID.randomUUID();
+      receive(type, order, Instant.now());
+      emails.put(
+          type,
+          service.find(order, null, 0, 100).items().stream()
+              .map(sent -> sent.type().name())
+              .collect(Collectors.joining()));
+    }
+
+    assertThat(emails)
+        .containsExactly(
+            entry("order.cancelled.v1", "ORDER_CANCELLED"),
+            entry("order.confirmed.v1", "ORDER_CONFIRMED"),
+            entry("order.placed.v1", ""),
+            entry("order.rejected.v1", "ORDER_REJECTED"),
+            entry("payment.authorized.v1", ""),
+            entry("payment.capture-failed.v1", ""),
+            entry("payment.captured.v1", ""),
+            entry("payment.declined.v1", ""),
+            entry("payment.refunded.v1", "PAYMENT_REFUNDED"),
+            entry("payment.voided.v1", ""),
+            entry("shipment.delivered.v1", "ORDER_DELIVERED"),
+            entry("shipment.delivery-failed.v1", "DELIVERY_FAILED"),
+            entry("shipment.packed.v1", ""),
+            entry("shipment.shipped.v1", "ORDER_SHIPPED"));
+  }
+
+  @Test
+  void reportsEmailsThatWaitForMoreThanAnHour(CapturedOutput output) {
+    receive("order.confirmed.v1", Instant.now());
+    sender.reportLate();
+    assertThat(output).doesNotContain("could not be sent for over an hour");
+
+    jdbc.sql("UPDATE notifications.notification SET pending_since = now() - interval '61 minutes'")
+        .update();
+    sender.reportLate();
+
+    assertThat(output).contains("1 emails could not be sent for over an hour");
   }
 
   @Test

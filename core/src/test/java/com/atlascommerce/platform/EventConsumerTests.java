@@ -4,6 +4,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
 import com.atlascommerce.TestcontainersConfiguration;
 import java.time.Duration;
@@ -24,29 +25,41 @@ import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.config.ConfigResource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
 import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.backoff.BackOffExecution;
 
 @SpringBootTest
+@AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 @Import({TestcontainersConfiguration.class, EventConsumerTests.Configuration.class})
 class EventConsumerTests {
 
   private static final String TOPIC = "test.events";
   private static final String NAME = "test-consumer";
 
+  @Autowired private MockMvcTester mvc;
   @Autowired private EventInbox inbox;
   @Autowired private DeadLetters deadLetters;
   @Autowired private EventReplay replay;
@@ -247,6 +260,48 @@ class EventConsumerTests {
                 .query(String.class)
                 .single())
         .isEqualTo("DEAD_LETTER_DISCARDED");
+  }
+
+  @Test
+  void managersRepairProblemsWithTheApi() {
+    var retried = UUID.randomUUID();
+    effects.bug = false;
+    deadLetters.save(NAME, received(retried, "fails"), new IllegalStateException());
+    assertThat(call(HttpMethod.POST, "/dead-letters/" + onlyDeadLetter() + "/retry"))
+        .hasStatus(HttpStatus.NO_CONTENT);
+    assertThat(effects.saved()).containsExactly(retried);
+
+    deadLetters.save(NAME, received(UUID.randomUUID(), "fails"), new IllegalStateException());
+    assertThat(call(HttpMethod.DELETE, "/dead-letters/" + onlyDeadLetter()))
+        .hasStatus(HttpStatus.NO_CONTENT);
+    assertThat(effects.saved()).containsExactly(retried);
+    assertThat(deadLetters.findOldest()).isEmpty();
+    assertThat(call(HttpMethod.POST, "/read-models/" + NAME + "/rebuild"))
+        .hasStatusOk()
+        .bodyJson()
+        .extractingPath("$.deadLetters")
+        .isEqualTo(0);
+  }
+
+  @Test
+  void reportsEventsThatNeedHelp(CapturedOutput output) {
+    deadLetters.save(NAME, received(UUID.randomUUID(), "fails"), new IllegalStateException());
+
+    monitor.reportProblems();
+
+    assertThat(output).contains("1 dead letters of " + NAME + " wait for a decision");
+  }
+
+  private UUID onlyDeadLetter() {
+    assertThat(deadLetters.findOldest()).hasSize(1);
+    return deadLetters.findOldest().getFirst().id();
+  }
+
+  private MvcTestResult call(HttpMethod method, String path) {
+    return mvc.method(method)
+        .uri("/api/v1/events" + path)
+        .with(user("manager").authorities(new SimpleGrantedAuthority("events:manage")))
+        .exchange();
   }
 
   @Test

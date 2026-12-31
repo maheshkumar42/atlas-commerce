@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
 import com.atlascommerce.FakeCatalogService;
+import com.atlascommerce.FakeFulfillmentService;
 import com.atlascommerce.FakeInventoryService;
 import com.atlascommerce.FakePaymentService;
 import com.atlascommerce.TestcontainersConfiguration;
@@ -371,6 +372,26 @@ class OrderApiTests {
     manage(HttpMethod.POST, "/managed-orders/" + id + "/retry", "");
 
     assertThat(state(id)).isEqualTo("FULFILLMENT_PENDING");
+  }
+
+  @Test
+  void customersAndManagersFollowTheParcel() {
+    fillCart(5, 2);
+    String id = read(place(key, "49.19"), "$.id");
+    jobs.finishOrders();
+    FakeFulfillmentService.pick(UUID.fromString(id));
+
+    var own = send(HttpMethod.GET, "/orders/" + id + "/shipment", "");
+    var managed = manage(HttpMethod.GET, "/managed-orders/" + id + "/shipment", "");
+    var ofSomeoneElse = send(UUID.randomUUID(), HttpMethod.GET, "/orders/" + id + "/shipment", "");
+
+    assertThat(own).hasStatusOk();
+    assertThat(managed).hasStatusOk();
+    assertThat(this.<String>read(own, "$.state")).isEqualTo("PICKING");
+    assertThat(this.<String>read(managed, "$.state")).isEqualTo("PICKING");
+    assertThat(ofSomeoneElse).hasStatus(HttpStatus.NOT_FOUND);
+    assertThat(this.<String>read(manage(HttpMethod.GET, "/managed-orders/" + id, ""), "$.id"))
+        .isEqualTo(id);
   }
 
   @Test

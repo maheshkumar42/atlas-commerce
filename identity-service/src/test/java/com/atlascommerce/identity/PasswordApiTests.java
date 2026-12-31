@@ -2,6 +2,7 @@ package com.atlascommerce.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import com.atlascommerce.FakeMailSender;
 import com.atlascommerce.IdentityServiceTestConfiguration;
@@ -18,8 +19,11 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
@@ -170,6 +174,25 @@ class PasswordApiTests {
     change(read(login(OLD), "$.accessToken"), OLD, NEW);
     assertThat(mail.next(email).getSubject()).isEqualTo("Your password was changed");
     assertThat(mail.isEmpty(unknownEmail)).isTrue();
+  }
+
+  /** An error would reveal that the account exists. */
+  @Test
+  @ExtendWith(OutputCaptureExtension.class)
+  void aBrokenMailServerDoesNotRevealAccounts(CapturedOutput output) {
+    mail.setBroken(true);
+    try {
+      assertThat(askForCode(email)).hasStatus(HttpStatus.ACCEPTED);
+      assertThat(askForCode("nobody-" + email)).hasStatus(HttpStatus.ACCEPTED);
+      // We send it in the background.
+      await().until(() -> output.toString().contains("Could not send"));
+      assertThat(output.toString().lines())
+          .filteredOn(line -> line.contains("Could not send"))
+          .isNotEmpty()
+          .noneMatch(line -> line.contains(email));
+    } finally {
+      mail.setBroken(false);
+    }
   }
 
   @Test
