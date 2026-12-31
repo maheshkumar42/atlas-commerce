@@ -584,3 +584,28 @@ and link to its replacement.
   to be copied and kept in step. If the catalog fails too often, this is the next step.
 - **Consequences:** Without the catalog service there is no cart and no new order. Each cart takes a
   few milliseconds longer. Only the catalog service still needs Redis for products.
+
+## ADR-049: Only a clear answer can reject an order
+
+- **Status:** Accepted
+- **Context:** Every order needs stock, which now belongs to another service. That service can be
+  down, or its answer can get lost.
+- **Decision:** The answer says whether the stock is held. "Sold out" is a normal answer and not an
+  error. After anything else, the order keeps its state, and a job asks again with the same order ID.
+  The service holds the stock of an order only once.
+- **Alternatives:** Answering with 409 when something is sold out. A wrong address or an old version
+  can also give an error, and then we would reject orders that we could deliver.
+- **Consequences:** Customers can order while the inventory service is down, and learn a little later
+  whether everything is in stock. If an answer gets lost and the customer then cancels, the units can
+  stay held for up to 15 minutes.
+
+## ADR-050: The reports copy the stock numbers through the internal API
+
+- **Status:** Accepted
+- **Context:** The stock reports need all numbers, and the core can no longer read the tables.
+- **Decision:** The core asks for up to 1,000 stock levels at a time, every 5 minutes. This needs its
+  own permission, `stock:copy`, which cannot change anything.
+- **Alternatives:** An event for each change. Every sale changes the stock at least twice, and the
+  reports only need the newest numbers.
+- **Consequences:** The reports stay up to 5 minutes old, as before. While the inventory service is
+  down, they keep the last numbers.

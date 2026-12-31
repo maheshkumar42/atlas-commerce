@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 import com.atlascommerce.FakeFulfillmentService;
+import com.atlascommerce.FakeInventoryService;
 import com.atlascommerce.FakePaymentService;
 import com.atlascommerce.TestcontainersConfiguration;
 import com.atlascommerce.fulfillment.ShipmentTracking;
@@ -283,9 +284,6 @@ class DeliveryTests {
 
   /** Units on hand, and units reserved. */
   private String stock() {
-    return jdbc.sql("SELECT on_hand || ' ' || reserved FROM inventory.stock_item WHERE sku = ?")
-        .param(purchase.sku())
-        .query(String.class)
-        .single();
+    return FakeInventoryService.unitsOf(purchase.sku());
   }
 }

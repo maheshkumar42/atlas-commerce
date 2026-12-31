@@ -59,6 +59,9 @@ atlas:
     url: ${CATALOG_SERVICE_URL:http://localhost:8085}
     # Customers wait for it whenever they look at their cart.
     timeout: 2s
+  inventory-service:
+    url: ${INVENTORY_SERVICE_URL:http://localhost:8086}
+    timeout: 3s
   payment-service:
     url: ${PAYMENT_SERVICE_URL:http://localhost:8083}
     # Longer than two calls to the payment provider, which a cancellation can need. After this

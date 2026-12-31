@@ -23,6 +23,7 @@
         <module>payment-service</module>
         <module>fulfillment-service</module>
         <module>catalog-service</module>
+        <module>inventory-service</module>
     </modules>
     <properties>
         <java.version>25</java.version>

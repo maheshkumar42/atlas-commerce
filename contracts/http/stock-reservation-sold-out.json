@@ -1,0 +1,17 @@
+{
+  "method": "PUT",
+  "path": "/internal/v1/orders/{id}/reservation",
+  "permission": "stock:reserve",
+  "request": {
+    "items": [
+      {
+        "sku": "SKU-1",
+        "quantity": 2
+      }
+    ]
+  },
+  "answer": {
+    "held": false,
+    "reservation": null
+  }
+}

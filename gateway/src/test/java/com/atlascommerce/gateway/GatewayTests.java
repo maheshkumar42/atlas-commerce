@@ -36,6 +36,7 @@ class GatewayTests {
   private static final FakeService PAYMENTS = new FakeService("payments");
   private static final FakeService FULFILLMENT = new FakeService("fulfillment");
   private static final FakeService CATALOG = new FakeService("catalog");
+  private static final FakeService INVENTORY = new FakeService("inventory");
 
   private final HttpClient http = HttpClient.newHttpClient();
 
@@ -48,6 +49,7 @@ class GatewayTests {
     properties.add("atlas.gateway.payment-service-url", PAYMENTS::url);
     properties.add("atlas.gateway.fulfillment-service-url", FULFILLMENT::url);
     properties.add("atlas.gateway.catalog-service-url", CATALOG::url);
+    properties.add("atlas.gateway.inventory-service-url", INVENTORY::url);
   }
 
   @ParameterizedTest
@@ -72,6 +74,9 @@ class GatewayTests {
     "/api/v1/products/1/price,                      catalog",
     "/api/v1/categories,                            catalog",
     "/api/v1/services/catalog/audit-entries,        catalog",
+    "/api/v1/warehouses/1/activate,                 inventory",
+    "/api/v1/stock/SKU-1/movements?warehouseId=1,   inventory",
+    "/api/v1/services/inventory/audit-entries,      inventory",
     "/api/v1/promotions,                            core",
   })
   void findsTheRightService(String path, String service) throws Exception {
@@ -82,6 +87,7 @@ class GatewayTests {
           case "payments" -> PAYMENTS;
           case "fulfillment" -> FULFILLMENT;
           case "catalog" -> CATALOG;
+          case "inventory" -> INVENTORY;
           default -> NOTIFICATIONS;
         };
     assertThat(received.lastRequest().path()).isEqualTo(path);
@@ -142,7 +148,7 @@ class GatewayTests {
   }
 
   private static int requests() {
-    return Stream.of(CORE, NOTIFICATIONS, PAYMENTS, FULFILLMENT, CATALOG)
+    return Stream.of(CORE, NOTIFICATIONS, PAYMENTS, FULFILLMENT, CATALOG, INVENTORY)
         .mapToInt(FakeService::count)
         .sum();
   }

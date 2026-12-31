@@ -2,7 +2,7 @@ package com.atlascommerce.inventory.internal.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.atlascommerce.TestcontainersConfiguration;
+import com.atlascommerce.InventoryServiceTestConfiguration;
 import java.util.ArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -22,7 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * -Dtest=StockLockingBenchmark}.
  */
 @SpringBootTest
-@Import(TestcontainersConfiguration.class)
+@Import(InventoryServiceTestConfiguration.class)
 class StockLockingBenchmark {
 
   private static final int BUYERS = 10;

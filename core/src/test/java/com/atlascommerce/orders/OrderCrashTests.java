@@ -3,6 +3,7 @@ package com.atlascommerce.orders;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.atlascommerce.Crashes;
+import com.atlascommerce.FakeInventoryService;
 import com.atlascommerce.FakePaymentService;
 import com.atlascommerce.TestcontainersConfiguration;
 import com.atlascommerce.cart.internal.application.CartService;
@@ -108,7 +109,7 @@ class OrderCrashTests {
   private Void run(Purchase purchase) {
     var order = process.place(purchase.request());
     if (purchase.story() == Story.CANCELLED_AFTER_LATE_PAYMENT) {
-      expireReservation(order.id());
+      FakeInventoryService.expireReservation(order.id());
       process.place(purchase.request());
     }
     if (purchase.story().cancel) {
@@ -157,17 +158,8 @@ class OrderCrashTests {
 
     // An active reservation of an order that ended is not lost. It expires after 15 minutes.
     assertThat(
-            jdbc.sql(
-                    """
-                    SELECT coalesce(sum(s.reserved), 0) - 2 * (
-                        SELECT count(*) FROM inventory.reservation r
-                        WHERE r.order_id = :id::uuid AND r.state = 'ACTIVE')
-                    FROM inventory.stock_item s WHERE s.sku = :sku
-                    """)
-                .param("id", id)
-                .param("sku", purchase.sku())
-                .query(Integer.class)
-                .single())
+            FakeInventoryService.reservedUnits(purchase.sku())
+                - FakeInventoryService.unconfirmedUnits(UUID.fromString(id)))
         .as(situation + ": units kept")
         .isEqualTo(bought ? 2 : 0);
 
@@ -196,17 +188,6 @@ class OrderCrashTests {
   private Purchase prepare(Story story) {
     var purchase = shop.prepare(story.token, story.unitsInStock);
     return new Purchase(story, purchase.sku(), purchase.request());
-  }
-
-  /** Only an active reservation can expire. */
-  private void expireReservation(UUID orderId) {
-    jdbc.sql(
-            """
-            UPDATE inventory.reservation SET expires_at = now() - interval '1 minute'
-            WHERE order_id = ? AND state = 'ACTIVE'
-            """)
-        .param(orderId)
-        .update();
   }
 
   private Optional<String> findOrder(Purchase purchase) {

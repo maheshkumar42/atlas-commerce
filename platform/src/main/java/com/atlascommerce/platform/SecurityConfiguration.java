@@ -7,6 +7,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -17,6 +18,7 @@ import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
@@ -51,6 +53,7 @@ class SecurityConfiguration {
                 .authenticated())
         .oauth2ResourceServer(server ->
             server
+                .withObjectPostProcessor(answerWithoutKey(errors))
                 .jwt(jwt -> jwt.jwtAuthenticationConverter(permissions()))
                 .authenticationEntryPoint(
                     (request, response, e) -> errors.resolveException(request, response, null, e)))
@@ -75,6 +78,19 @@ class SecurityConfiguration {
         NimbusJwtDecoder.withJwkSetUri(keyUrl).jwsAlgorithm(SignatureAlgorithm.RS256).build();
     decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer("atlas-commerce"));
     return decoder;
+  }
+
+  /** If we cannot load the public key, Spring Security would answer as if we had a bug. */
+  private static ObjectPostProcessor<BearerTokenAuthenticationFilter> answerWithoutKey(
+      HandlerExceptionResolver errors) {
+    return new ObjectPostProcessor<>() {
+      @Override
+      public <F extends BearerTokenAuthenticationFilter> F postProcess(F filter) {
+        filter.setAuthenticationFailureHandler(
+            (request, response, e) -> errors.resolveException(request, response, null, e));
+        return filter;
+      }
+    };
   }
 
   private static JwtAuthenticationConverter permissions() {

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.atlascommerce.Crashes;
 import com.atlascommerce.FakeFulfillmentService;
+import com.atlascommerce.FakeInventoryService;
 import com.atlascommerce.FakePaymentService;
 import com.atlascommerce.TestcontainersConfiguration;
 import com.atlascommerce.orders.internal.application.OrderProcess;
@@ -138,11 +139,7 @@ class DeliveryCrashTests {
     assertThat(FakeFulfillmentService.stateOf(id))
         .as(situation + ": shipment")
         .isEqualTo(story.end.name());
-    assertThat(
-            jdbc.sql("SELECT on_hand || ' ' || reserved FROM inventory.stock_item WHERE sku = ?")
-                .param(sku)
-                .query(String.class)
-                .single())
+    assertThat(FakeInventoryService.unitsOf(sku))
         .as(situation + ": units on hand and reserved")
         .isEqualTo(left ? "3 0" : "5 0");
 

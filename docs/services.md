@@ -28,6 +28,9 @@ flowchart LR
     core -- internal API --> catalog
     catalog --> catalogdb[(catalog)]
     catalog --> redis[(Redis cache)]
+    gateway --> inventory[Inventory service]
+    core -- internal API --> inventory
+    inventory --> inventorydb[(inventory)]
     fulfillment -- events --> kafka
     notification --> mail[Mail server]
 ```
@@ -40,6 +43,7 @@ flowchart LR
 | Payment service | `payment-service` | 8083 |
 | Fulfillment service | `fulfillment-service` | 8084 |
 | Catalog service | `catalog-service` | 8085 |
+| Inventory service | `inventory-service` | 8086 |
 | Technical code of every service | `platform` | |
 | What they send to each other | `contracts` | |
 | Helpers for tests | `test-support` | |
@@ -52,7 +56,7 @@ flowchart LR
 | 2, done | payments | Card payments need stricter rules and fewer people with access | Orders wait for its answer |
 | 3, done | fulfillment | Warehouses work at other times than the shop | Orders request and cancel shipments |
 | 4, done | catalog | Read far more often than everything else, so it needs more servers | The cart needs prices |
-| 5 | inventory | Must stay fast during big sales | Every order needs it at once |
+| 5, done | inventory | Must stay fast during big sales | Every order needs it at once |
 | 6 | identity | Everything trusts it, so it should change rarely | Every service needs its key |
 | | orders, cart | Stay together as the order service | |
 | | reporting | Stays with the orders until it needs more | |
@@ -127,11 +131,16 @@ until the service has confirmed that the parcel stays.
 Prices are never guessed either. Without the catalog service, a cart has no total, and nobody can
 order. That is better than an old price or an empty cart.
 
+The inventory service says clearly whether it holds the stock of an order. Only that answer can
+reject an order. Any other answer means that we do not know, so the order waits.
+
 ## Moving a module out of the core
 
 `scripts/move-service.sh` copies the tables of a module into the database of its new service. It
 refuses to work while the core is running, or while events of the module are not in Kafka yet. It
-compares the numbers and renames the old tables. The new core does not start before that.
+copies everything in one transaction, and compares the numbers before the new service can see them.
+Then it renames the old tables. The new core does not start before that. If the script stops in
+between, run it again: it never copies the same data twice.
 
 ## If something is down
 
@@ -143,5 +152,6 @@ compares the numbers and renames the old tables. The new core does not start bef
 | Payment service | Customers can still order. The orders wait, and a job finishes them when it is back |
 | Fulfillment service | Customers can still order, but they cannot see where a parcel is. Parcels are requested, released or cancelled when it is back |
 | Catalog service | Nobody can see products, use the cart or place an order. Existing orders continue, and can be cancelled |
+| Inventory service | Customers can still order. The orders wait, and a job finishes them when it is back. The stock reports keep their last numbers |
 | Core | Products can still be seen. Everything else gets a 503. Emails wait. The notification service tries again after a minute |
 | Core, for the check of tokens | The notification service still accepts tokens for some minutes, because it remembers the public key |

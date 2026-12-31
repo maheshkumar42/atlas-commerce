@@ -18,6 +18,7 @@ flowchart LR
     modules -- internal API --> payments[Payment service]
     modules -- internal API --> fulfillment[Fulfillment service]
     modules -- internal API --> catalog[Catalog service]
+    modules -- internal API --> inventory[Inventory service]
     fulfillment -- events --> kafka
     payments --> provider[Payment provider simulator<br/>separate process]
 ```

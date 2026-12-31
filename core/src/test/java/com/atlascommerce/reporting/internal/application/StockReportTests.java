@@ -2,20 +2,23 @@ package com.atlascommerce.reporting.internal.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.atlascommerce.FakeInventoryService;
 import com.atlascommerce.TestcontainersConfiguration;
+import com.atlascommerce.inventory.StockLevel;
 import com.atlascommerce.reporting.internal.application.StockReports.LowStock;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
-@Transactional
 class StockReportTests {
 
   @Autowired private StockReports reports;
@@ -23,12 +26,22 @@ class StockReportTests {
 
   private final UUID east = UUID.randomUUID();
   private final UUID west = UUID.randomUUID();
+  private final List<UUID> sales = new ArrayList<>();
 
   @BeforeEach
-  void startWithTwoWarehouses() {
+  void startEmpty() {
     jdbc.sql("DELETE FROM reporting.stock").update();
-    addWarehouse(east, "EAST");
-    addWarehouse(west, "WEST");
+    FakeInventoryService.clear();
+  }
+
+  @AfterEach
+  void removeEverything() {
+    FakeInventoryService.clear();
+    jdbc.sql("DELETE FROM reporting.stock").update();
+    for (UUID sale : sales) {
+      jdbc.sql("DELETE FROM reporting.sale_line WHERE order_id = ?").param(sale).update();
+      jdbc.sql("DELETE FROM reporting.sale WHERE order_id = ?").param(sale).update();
+    }
   }
 
   @Test
@@ -54,25 +67,33 @@ class StockReportTests {
 
   @Test
   void copiesChangesAndEveryPage() {
-    jdbc.sql(
-            """
-            INSERT INTO inventory.stock_item (sku, warehouse_id, on_hand)
-            SELECT 'SKU-' || number, :id, 1 FROM generate_series(1, 2500) AS number
-            """)
-        .param("id", east)
-        .update();
+    for (int i = 1; i <= 2500; i++) {
+      addStock("SKU-" + i, east, 1, 0);
+    }
     reports.copyStock();
     assertThat(reports.findItems(east, 0, 1).totalItems()).isEqualTo(2500);
 
-    jdbc.sql("UPDATE inventory.stock_item SET on_hand = 7 WHERE warehouse_id = ? AND sku = 'SKU-9'")
-        .param(east)
-        .update();
+    addStock("SKU-9", east, 7, 0);
     reports.copyStock();
 
     assertThat(reports.findWarehouses())
         .filteredOn(warehouse -> warehouse.id().equals(east))
         .singleElement()
         .satisfies(warehouse -> assertThat(warehouse.onHand()).isEqualTo(2506));
+  }
+
+  @Test
+  void keepsTheOldNumbersWhileTheInventoryIsDown() {
+    addStock("SKU-A", east, 10, 3);
+    reports.copyStock();
+    addStock("SKU-A", east, 9, 3);
+    FakeInventoryService.setBroken("SKU-A", true);
+
+    reports.copyStock();
+
+    assertThat(reports.findItems(east, 0, 1).items())
+        .singleElement()
+        .satisfies(item -> assertThat(item.onHand()).isEqualTo(10));
   }
 
   @Test
@@ -93,25 +114,15 @@ class StockReportTests {
         .containsExactly(new LowStock("SKU-LOW", 5, 3, 2, 6));
   }
 
-  private void addWarehouse(UUID id, String name) {
-    jdbc.sql(
-            """
-            INSERT INTO inventory.warehouse
-            VALUES (:id, :code, 'Name of ' || :name, true, 0, now(), now())
-            """)
-        .param("id", id)
-        .param("code", name + "-" + id.toString().substring(0, 8))
-        .param("name", name)
-        .update();
-  }
-
   private void addStock(String sku, UUID warehouse, int onHand, int reserved) {
-    jdbc.sql("INSERT INTO inventory.stock_item VALUES (?, ?, ?, ?)")
-        .params(sku, warehouse, onHand, reserved)
-        .update();
+    String name = warehouse.equals(east) ? "EAST" : "WEST";
+    FakeInventoryService.setLevel(
+        new StockLevel(sku, warehouse, name, "Name of " + name, onHand, reserved));
   }
 
   private void addSale(String sku, String state, int daysAgo, int quantity) {
+    UUID id = UUID.randomUUID();
+    sales.add(id);
     jdbc.sql(
             """
             WITH sale AS (
@@ -119,7 +130,7 @@ class StockReportTests {
                 VALUES (:id, now() - :days * interval '1 day', :state))
             INSERT INTO reporting.sale_line VALUES (:id, 0, :sku, 'Shirt', :quantity, 1)
             """)
-        .param("id", UUID.randomUUID())
+        .param("id", id)
         .param("days", daysAgo)
         .param("state", state)
         .param("sku", sku)

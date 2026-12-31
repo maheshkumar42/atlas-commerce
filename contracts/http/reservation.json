@@ -1,0 +1,11 @@
+{
+  "method": "GET",
+  "path": "/internal/v1/reservations/{id}",
+  "permission": "stock:reserve",
+  "answer": {
+    "id": "00000000-0000-0000-0000-000000000001",
+    "orderId": "00000000-0000-0000-0000-000000000002",
+    "warehouseId": "00000000-0000-0000-0000-000000000003",
+    "expiresAt": "2026-12-01T10:15:00Z"
+  }
+}

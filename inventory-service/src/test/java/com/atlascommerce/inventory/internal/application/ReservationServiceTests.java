@@ -3,7 +3,7 @@ package com.atlascommerce.inventory.internal.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
-import com.atlascommerce.TestcontainersConfiguration;
+import com.atlascommerce.InventoryServiceTestConfiguration;
 import com.atlascommerce.inventory.StockReservation;
 import com.atlascommerce.inventory.StockReservations;
 import com.atlascommerce.inventory.internal.domain.StockChange;
@@ -32,7 +32,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@Import(InventoryServiceTestConfiguration.class)
 class ReservationServiceTests {
 
   @Autowired private StockReservations reservations;

@@ -46,6 +46,7 @@ the order become `CANCELLED`.
 
 | Problem | What happens |
 |---|---|
+| The inventory service does not answer | The order waits as `CREATED` or in its last state. It is never rejected for this |
 | Not enough stock | The order becomes `REJECTED`. No payment starts |
 | The card is declined | The stock is released, and the customer keeps the cart |
 | No answer, an error or a crash | A job tries again after 1 minute, and then less and less often, up to every hour |

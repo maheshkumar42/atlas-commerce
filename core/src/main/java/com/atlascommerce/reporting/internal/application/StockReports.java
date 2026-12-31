@@ -3,9 +3,12 @@ package com.atlascommerce.reporting.internal.application;
 import com.atlascommerce.inventory.StockLevel;
 import com.atlascommerce.inventory.StockLevels;
 import com.atlascommerce.platform.PageView;
+import com.atlascommerce.platform.UnavailableException;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -19,6 +22,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class StockReports {
 
+  private static final Logger log = LoggerFactory.getLogger(StockReports.class);
   private static final int BATCH_SIZE = 1000;
 
   public record Item(
@@ -52,13 +56,17 @@ public class StockReports {
   /** Copies the stock in small steps. Doing it on several servers at once is safe. */
   @Scheduled(initialDelay = 10, fixedDelay = 300, timeUnit = TimeUnit.SECONDS)
   void copyStock() {
-    StockLevel last = null;
-    List<StockLevel> batch;
-    do {
-      batch = levels.findNext(last, BATCH_SIZE);
+    try {
+      var batch = levels.findNext(null, null, BATCH_SIZE);
       batch.forEach(this::save);
-      last = batch.isEmpty() ? null : batch.getLast();
-    } while (batch.size() == BATCH_SIZE);
+      while (batch.size() == BATCH_SIZE) {
+        var last = batch.getLast();
+        batch = levels.findNext(last.sku(), last.warehouseId(), BATCH_SIZE);
+        batch.forEach(this::save);
+      }
+    } catch (UnavailableException e) {
+      log.warn("The stock reports stay as they are for now: {}", e.getMessage());
+    }
   }
 
   /** Writes only what has changed, because most products do not change in 5 minutes. */

@@ -47,6 +47,8 @@ flowchart TD
 - `payments` and `fulfillment` are services of their own, which `orders` calls.
 - `catalog` is also a service of its own. The cart asks it for prices, and an order copies them from
   the cart.
+- `inventory` is also a service of its own. An order asks it to hold, confirm, release and remove
+  units.
 - `notifications` is also a service of its own. It asks `identity` for the email address and `fulfillment` for the tracking
   number when it sends an email, so it stores neither.
 - `reporting` copies the stock numbers every 5 minutes instead of reading events.

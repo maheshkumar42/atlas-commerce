@@ -59,7 +59,7 @@ Just after a start, both are several times slower, until Java has compiled the c
 
 **Setup:** 4,000 units, 5,000 requests and 10 buyers at a time, against
 PostgreSQL 18 in Docker. Repeat it with
-`./mvnw -pl core -am test -Dtest=StockLockingBenchmark -Dsurefire.failIfNoSpecifiedTests=false`.
+`./mvnw -pl inventory-service -am test -Dtest=StockLockingBenchmark -Dsurefire.failIfNoSpecifiedTests=false`.
 
 | Method | Units sold | Requests per second | Retries |
 |---|---|---|---|
@@ -70,3 +70,9 @@ PostgreSQL 18 in Docker. Repeat it with
 
 This measures only the stock update. A full reservation also saves the
 reservation and its ledger entries, so it is slower.
+
+## Placing an order, before and after the inventory became a service
+
+One customer, everything in Docker on one computer, middle value of 15 orders: 330 ms before and
+331 ms after. Most of the time goes to the simulated payment provider. The three requests to the
+inventory service are too fast to notice.

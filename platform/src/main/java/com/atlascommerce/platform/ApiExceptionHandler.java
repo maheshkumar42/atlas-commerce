@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.authentication.AuthenticationTrustResolverImpl;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.AuthenticationException;
@@ -82,6 +83,17 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
   @ExceptionHandler(BadCredentialsException.class)
   ResponseEntity<Object> handleFailedLogin(BadCredentialsException exception, WebRequest request) {
     return problem(exception, HttpStatus.UNAUTHORIZED, exception.getMessage(), request);
+  }
+
+  /** Not 401, because then clients would sign out people whose token is fine. */
+  @ExceptionHandler(AuthenticationServiceException.class)
+  ResponseEntity<Object> handleNoKey(AuthenticationServiceException exception, WebRequest request) {
+    log.warn("Cannot check access tokens", exception);
+    return problem(
+        exception,
+        HttpStatus.SERVICE_UNAVAILABLE,
+        "We cannot check your access token right now. Try again soon.",
+        request);
   }
 
   @ExceptionHandler(AuthenticationException.class)

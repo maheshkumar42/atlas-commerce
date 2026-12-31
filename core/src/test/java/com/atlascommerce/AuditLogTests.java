@@ -35,24 +35,15 @@ class AuditLogTests {
   private final String unique = UUID.randomUUID().toString().substring(0, 13).toUpperCase();
 
   @Test
-  void showsWhoChangedStockExactlyOnce() throws Exception {
-    String warehouse =
-        read(post("/warehouses", "{\"code\": \"W-%1$s\", \"name\": \"Main\"}".formatted(unique)));
-    String receipt =
-        "{\"warehouseId\": \"%s\", \"sku\": \"%s\", \"quantity\": 5, \"reason\": \"Delivery\"}"
-            .formatted(warehouse, unique);
-    String key = UUID.randomUUID().toString();
-    assertThat(post("/stock/receipts", receipt, key)).hasStatusOk();
-    assertThat(post("/stock/receipts", receipt, key)).hasStatusOk();
+  void showsWhoCreatedAPromotion() throws Exception {
+    var created = createPromotion("P" + unique.substring(0, 8));
 
-    var entries = audit.find(manager, unique, Long.MAX_VALUE);
+    String id = JsonPath.read(created.getResponse().getContentAsString(), "$.id");
+    var entries = audit.find(manager, id, Long.MAX_VALUE);
 
     assertThat(entries).hasSize(1);
-    assertThat(entries.getFirst().action()).isEqualTo("stock.received");
-    assertThat(entries.getFirst().details()).contains("+5", warehouse);
+    assertThat(entries.getFirst().action()).isEqualTo("promotion.created");
     assertThat(entries.getFirst().correlationId()).isNotBlank();
-    assertThat(audit.find(manager, warehouse, Long.MAX_VALUE).getFirst().action())
-        .isEqualTo("warehouse.created");
   }
 
   @Test
@@ -96,21 +87,21 @@ class AuditLogTests {
     assertThat(result).bodyJson().extractingPath("$[0].actor").isEqualTo("system");
   }
 
-  private MvcTestResult post(String path, String body) {
-    return post(path, body, UUID.randomUUID().toString());
-  }
-
-  private MvcTestResult post(String path, String body, String idempotencyKey) {
-    return mvc.post()
-        .uri("/api/v1" + path)
-        .header("Idempotency-Key", idempotencyKey)
-        .with(user(manager).authorities(new SimpleGrantedAuthority("stock:manage")))
-        .contentType(MediaType.APPLICATION_JSON)
-        .content(body)
-        .exchange();
-  }
-
-  private static String read(MvcTestResult result) throws Exception {
-    return JsonPath.read(result.getResponse().getContentAsString(), "$.id");
+  private MvcTestResult createPromotion(String code) {
+    String body =
+        """
+        {"code": "%s", "type": "PERCENT", "value": 10, "minimumSubtotal": 0,
+         "startsAt": "2026-01-01T00:00:00Z", "endsAt": "2027-01-01T00:00:00Z"}
+        """
+            .formatted(code);
+    var result =
+        mvc.post()
+            .uri("/api/v1/promotions")
+            .with(user(manager).authorities(new SimpleGrantedAuthority("catalog:manage")))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(body)
+            .exchange();
+    assertThat(result).hasStatus(HttpStatus.CREATED);
+    return result;
   }
 }

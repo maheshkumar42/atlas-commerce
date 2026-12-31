@@ -4,6 +4,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 import com.atlascommerce.FakeCatalogService;
 import com.atlascommerce.FakeFulfillmentService;
+import com.atlascommerce.FakeInventoryService;
 import com.atlascommerce.cart.internal.application.CartService;
 import com.atlascommerce.orders.internal.application.PlaceOrder;
 import com.atlascommerce.orders.internal.domain.Address;
@@ -15,7 +16,6 @@ import java.util.List;
 import java.util.UUID;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.boot.test.context.TestComponent;
-import org.springframework.jdbc.core.simple.JdbcClient;
 
 /** Prepares purchases, and passes on events as Kafka would. */
 @TestComponent
@@ -24,13 +24,11 @@ public class TestShop {
   /** One customer with 2 units in the cart, and a product that nobody else buys. */
   public record Purchase(String sku, PlaceOrder request) {}
 
-  private final JdbcClient jdbc;
   private final CartService carts;
   private final EventInbox inbox;
   private final EventConsumer orders;
 
-  TestShop(JdbcClient jdbc, CartService carts, EventInbox inbox, List<EventConsumer> consumers) {
-    this.jdbc = jdbc;
+  TestShop(CartService carts, EventInbox inbox, List<EventConsumer> consumers) {
     this.carts = carts;
     this.inbox = inbox;
     this.orders =
@@ -40,7 +38,8 @@ public class TestShop {
   public Purchase prepare(String paymentToken, int unitsInStock) {
     UUID customer = UUID.randomUUID();
     String sku = "SKU-" + UUID.randomUUID().toString().substring(0, 18).toUpperCase();
-    addProduct(sku, unitsInStock);
+    FakeCatalogService.sell(sku, "Shirt", "20.00");
+    FakeInventoryService.addStock(sku, unitsInStock);
     carts.setQuantity(customer, sku, 2);
     var address = new Address("Ana Diaz", "1 Main St", null, "Austin", "TX", "78701", "US");
     var total = Money.usd(new BigDecimal("49.19"));
@@ -62,22 +61,5 @@ public class TestShop {
 
   private static byte[] bytes(Object text) {
     return text.toString().getBytes(UTF_8);
-  }
-
-  private void addProduct(String sku, int unitsInStock) {
-    FakeCatalogService.sell(sku, "Shirt", "20.00");
-    UUID id = UUID.randomUUID();
-    jdbc.sql(
-            """
-            WITH warehouse AS (
-                INSERT INTO inventory.warehouse
-                VALUES (:id, left(:sku, 20), 'Warehouse', true, 0, now(), now()))
-            INSERT INTO inventory.stock_item (sku, warehouse_id, on_hand)
-            VALUES (:sku, :id, :units)
-            """)
-        .param("id", id)
-        .param("sku", sku)
-        .param("units", unitsInStock)
-        .update();
   }
 }

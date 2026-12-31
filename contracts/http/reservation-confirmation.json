@@ -1,0 +1,8 @@
+{
+  "method": "POST",
+  "path": "/internal/v1/reservations/{id}/confirmation",
+  "permission": "stock:reserve",
+  "answer": {
+    "confirmed": true
+  }
+}

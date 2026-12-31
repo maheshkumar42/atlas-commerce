@@ -62,18 +62,6 @@ class AccessRulesTests {
 
   @ParameterizedTest
   @CsvSource({
-    "GET,  /warehouses,                   INVENTORY_MANAGER ORDER_MANAGER WAREHOUSE_MANAGER",
-    "GET,  /warehouses/{id},              INVENTORY_MANAGER ORDER_MANAGER WAREHOUSE_MANAGER",
-    "POST, /warehouses,                   INVENTORY_MANAGER",
-    "PUT,  /warehouses/{id},              INVENTORY_MANAGER",
-    "POST, /warehouses/{id}/activate,     INVENTORY_MANAGER",
-    "POST, /warehouses/{id}/deactivate,   INVENTORY_MANAGER",
-    "GET,  /stock/SKU-1,                  INVENTORY_MANAGER ORDER_MANAGER WAREHOUSE_MANAGER",
-    "GET,  /stock/SKU-1/movements,        INVENTORY_MANAGER ORDER_MANAGER WAREHOUSE_MANAGER",
-    "GET,  /stock/discrepancies,          INVENTORY_MANAGER",
-    "POST, /stock/SKU-1/rebuild,          INVENTORY_MANAGER",
-    "POST, /stock/receipts,               INVENTORY_MANAGER",
-    "POST, /stock/adjustments,            INVENTORY_MANAGER",
     "GET,  /users/{id},                   SYSTEM_ADMIN",
     "POST, /users/search,                 SYSTEM_ADMIN",
     "PUT,  /users/{id}/roles,             SYSTEM_ADMIN",

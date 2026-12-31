@@ -197,7 +197,7 @@ class AuthenticationApiTests {
 
     assertThat(send(HttpMethod.PUT, "/users/" + id + "/roles", roles, admin)).hasStatusOk();
     String manager = read(login(), "$.accessToken");
-    assertThat(get("/warehouses", manager)).hasStatusOk();
+    assertThat(get("/promotions", manager)).hasStatusOk();
     assertThat(get("/users/" + id, manager)).hasStatus(HttpStatus.FORBIDDEN);
 
     assertThat(send(HttpMethod.POST, "/users/" + id + "/deactivate", "", admin)).hasStatusOk();

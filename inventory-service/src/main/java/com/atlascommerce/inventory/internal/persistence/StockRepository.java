@@ -187,7 +187,7 @@ public class StockRepository {
   }
 
   /** Continues after the previous stock level by its primary key, which is fast on every page. */
-  public List<StockLevel> findLevelsAfter(StockLevel previous, int limit) {
+  public List<StockLevel> findLevelsAfter(String sku, UUID warehouseId, int limit) {
     return jdbc.sql(
             """
             SELECT item.sku, item.warehouse_id, warehouse.code AS warehouse_code,
@@ -198,8 +198,8 @@ public class StockRepository {
             ORDER BY item.sku, item.warehouse_id
             LIMIT :limit
             """)
-        .param("sku", previous == null ? null : previous.sku())
-        .param("warehouseId", previous == null ? null : previous.warehouseId())
+        .param("sku", sku)
+        .param("warehouseId", warehouseId)
         .param("limit", limit)
         .query(StockLevel.class)
         .list();

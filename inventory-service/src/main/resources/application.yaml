@@ -1,0 +1,29 @@
+server:
+  port: ${INVENTORY_SERVICE_PORT:8086}
+
+spring:
+  application:
+    name: atlas-inventory-service
+  config:
+    import: classpath:atlas-platform.yaml
+  datasource:
+    # Its own database and user. No other service can change the stock directly.
+    url: ${INVENTORY_DB_URL:jdbc:postgresql://localhost:5432/inventory}
+    username: inventory
+    password: ${DB_PASSWORD}
+  flyway:
+    # The platform uses the versions below 100.
+    locations: classpath:db/platform,classpath:db/migration
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+
+atlas:
+  # Where this service has its events and audit log. Each service needs another path.
+  service-path: /api/v1/services/inventory
+  security:
+    # The public key can check access tokens, but not create them.
+    key-url: ${CORE_URL:http://localhost:8082}/.well-known/jwks.json

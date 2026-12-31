@@ -103,6 +103,7 @@ services:
       PAYMENT_SERVICE_URL: http://payment-service:8080
       FULFILLMENT_SERVICE_URL: http://fulfillment-service:8080
       CATALOG_SERVICE_URL: http://catalog-service:8080
+      INVENTORY_SERVICE_URL: http://inventory-service:8080
     ports:
       - "127.0.0.1:8080:8080"
 
@@ -124,6 +125,7 @@ services:
       PAYMENT_SERVICE_URL: http://payment-service:8080
       FULFILLMENT_SERVICE_URL: http://fulfillment-service:8080
       CATALOG_SERVICE_URL: http://catalog-service:8080
+      INVENTORY_SERVICE_URL: http://inventory-service:8080
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
     secrets: [DB_PASSWORD, JWT_PRIVATE_KEY, NOTIFICATION_SERVICE_SECRET]
@@ -193,6 +195,22 @@ services:
       SPRING_PROFILES_ACTIVE: prod
       CATALOG_DB_URL: jdbc:postgresql://postgres:5432/catalog
       REDIS_HOST: redis
+      KAFKA_SERVERS: kafka:19092
+      CORE_URL: http://core:8080
+    secrets: [DB_PASSWORD]
+
+  inventory-service:
+    build:
+      context: .
+      args:
+        SERVICE: inventory-service
+    profiles: [app]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      INVENTORY_DB_URL: jdbc:postgresql://postgres:5432/inventory
       KAFKA_SERVERS: kafka:19092
       CORE_URL: http://core:8080
     secrets: [DB_PASSWORD]

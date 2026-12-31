@@ -20,7 +20,11 @@ public final class Access {
   public static final String READ_REPORTS = "hasAuthority('reports:read')";
   public static final String MANAGE_EVENTS = "hasAuthority('events:manage')";
 
-  /** Only services have these five. */
+  /** Only services have these seven. */
+  public static final String RESERVE_STOCK = "hasAuthority('stock:reserve')";
+
+  public static final String COPY_STOCK = "hasAuthority('stock:copy')";
+
   public static final String READ_PRODUCTS = "hasAuthority('products:read')";
 
   public static final String PROCESS_SHIPMENTS = "hasAuthority('shipments:process')";

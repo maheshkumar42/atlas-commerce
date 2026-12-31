@@ -2,7 +2,7 @@ package com.atlascommerce.inventory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.atlascommerce.TestcontainersConfiguration;
+import com.atlascommerce.InventoryServiceTestConfiguration;
 import com.jayway.jsonpath.JsonPath;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -20,7 +20,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 @WithMockUser(authorities = {"stock:read", "stock:manage"})
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@Import(InventoryServiceTestConfiguration.class)
 class WarehouseApiTests {
 
   @Autowired private MockMvcTester mvc;

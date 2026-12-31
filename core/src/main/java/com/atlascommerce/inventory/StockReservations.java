@@ -4,14 +4,16 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Holds stock for orders. Every method is safe to repeat. */
+/**
+ * Holds stock for orders. Every method is safe to repeat, and must be called outside a database
+ * transaction, because it calls the inventory service.
+ */
 public interface StockReservations {
 
   /**
    * Holds every item in one warehouse for 15 minutes, or holds nothing.
    *
-   * <p>If the order already has a reservation, that one is returned. Call this outside a database
-   * transaction, because it may try several warehouses.
+   * <p>If the order already has a reservation, that one is returned.
    *
    * @param quantities units per SKU
    * @return empty when no warehouse has every item

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
 import com.atlascommerce.FakeCatalogService;
+import com.atlascommerce.FakeInventoryService;
 import com.atlascommerce.FakePaymentService;
 import com.atlascommerce.TestcontainersConfiguration;
 import com.atlascommerce.cart.ShoppingCarts;
@@ -113,7 +114,7 @@ class OrderApiTests {
     String rejected = read(place(key, "49.19"), "$.id");
     assertThat(events(rejected)).containsExactly("order.placed.v1", "order.rejected.v1");
 
-    jdbc.sql("UPDATE inventory.stock_item SET on_hand = 5 WHERE sku = ?").param(sku).update();
+    FakeInventoryService.addStock(sku, 5);
     String declined = read(place(UUID.randomUUID(), "49.19", "tok_declined"), "$.id");
     assertThat(events(declined)).containsExactly("order.placed.v1", "order.cancelled.v1");
   }
@@ -191,7 +192,7 @@ class OrderApiTests {
     assertThat(cartSize()).isEqualTo(1);
     assertThat(cancel(read(rejected, "$.id"))).hasStatus(HttpStatus.CONFLICT);
 
-    receiveStock(5);
+    FakeInventoryService.addStock(sku, 5);
     assertThat(this.<String>read(place(key, "49.19"), "$.state")).isEqualTo("REJECTED");
     assertThat(this.<String>read(place(UUID.randomUUID(), "49.19"), "$.state"))
         .isEqualTo("CONFIRMED");
@@ -386,41 +387,21 @@ class OrderApiTests {
   void aLatePaymentReservesTheStockAgain() {
     fillCart(5, 2);
     String id = read(place(key, "49.19", "tok_lost_response"), "$.id");
-    jdbc.sql(
-            """
-            UPDATE inventory.reservation SET expires_at = now() - interval '1 second'
-            WHERE order_id = ?::uuid
-            """)
-        .param(id)
-        .update();
+    FakeInventoryService.expireReservation(UUID.fromString(id));
 
     continueNow(id);
 
     assertThat(state(id)).isEqualTo("CONFIRMED");
     assertThat(reservedUnits()).isEqualTo(2);
-    assertThat(
-            jdbc.sql(
-                    """
-                    SELECT r.state FROM orders.customer_order o
-                    JOIN inventory.reservation r ON r.id = o.reservation_id
-                    WHERE o.id = ?::uuid
-                    """)
-                .param(id)
-                .query(String.class)
-                .single())
-        .isEqualTo("CONFIRMED");
+    assertThat(FakeInventoryService.stateOf(reservationOf(id))).isEqualTo("CONFIRMED");
   }
 
   @Test
   void aLatePaymentIsReturnedWhenTheStockIsGone() {
     fillCart(5, 2);
     String id = read(place(key, "49.19", "tok_lost_response"), "$.id");
-    jdbc.sql("UPDATE inventory.reservation SET state = 'EXPIRED' WHERE order_id = ?::uuid")
-        .param(id)
-        .update();
-    jdbc.sql("UPDATE inventory.stock_item SET on_hand = 0, reserved = 0 WHERE sku = ?")
-        .param(sku)
-        .update();
+    FakeInventoryService.expireReservation(UUID.fromString(id));
+    FakeInventoryService.sellOut(sku);
 
     continueNow(id);
 
@@ -495,18 +476,14 @@ class OrderApiTests {
   void aFailedCancellationIsFinishedLater() {
     fillCart(5, 2);
     String id = read(place(key, "49.19"), "$.id");
-    String reservation =
-        jdbc.sql("SELECT reservation_id::text FROM orders.customer_order WHERE id = ?::uuid")
-            .param(id)
-            .query(String.class)
-            .single();
+    UUID reservation = reservationOf(id);
     // Makes the call to inventory fail.
     update(id, "reservation_id = gen_random_uuid()");
 
     var cancelled = cancel(id);
     assertThat(cancelled).hasStatusOk();
     assertThat(this.<String>read(cancelled, "$.state")).isEqualTo("CANCELLING");
-    assertThat(stuck(id)).containsExactly("NotFoundException");
+    assertThat(stuck(id)).containsExactly("NotFound");
 
     update(id, "reservation_id = '" + reservation + "'::uuid");
     continueNow(id);
@@ -534,6 +511,46 @@ class OrderApiTests {
   }
 
   @Test
+  void anOrderWaitsWhileTheInventoryIsDownAndIsNeverRejected() {
+    fillCart(5, 2);
+    FakeInventoryService.setBroken(sku, true);
+
+    var placed = place(key, "49.19");
+    String id = read(placed, "$.id");
+
+    assertThat(placed).hasStatus(HttpStatus.CREATED);
+    assertThat(state(id)).isEqualTo("CREATED");
+    assertThat(stuck(id)).containsExactly("UnavailableException");
+    assertThat(FakePaymentService.moneyOf(id)).isEqualTo("[]");
+
+    FakeInventoryService.setBroken(sku, false);
+    continueNow(id);
+    assertThat(state(id)).isEqualTo("CONFIRMED");
+    assertThat(reservedUnits()).isEqualTo(2);
+  }
+
+  @Test
+  void lostAnswersFromTheInventoryNeverHoldStockTwice() {
+    fillCart(5, 2);
+    FakeInventoryService.loseAnswers(sku);
+
+    String id = read(place(key, "49.19"), "$.id");
+    assertThat(state(id)).isEqualTo("CREATED");
+    assertThat(reservedUnits()).as("held, but we do not know it").isEqualTo(2);
+    continueNow(id);
+    assertThat(state(id)).as("the confirmation got lost").isEqualTo("PAYMENT_AUTHORIZED");
+    continueNow(id);
+    assertThat(state(id)).isEqualTo("CONFIRMED");
+    assertThat(reservedUnits()).isEqualTo(2);
+
+    assertThat(this.<String>read(cancel(id), "$.state")).isEqualTo("CANCELLING");
+    continueNow(id);
+    assertThat(state(id)).isEqualTo("CANCELLED");
+    assertThat(reservedUnits()).isZero();
+    assertThat(FakePaymentService.moneyOf(id)).doesNotContain("HELD");
+  }
+
+  @Test
   void aCartThatWasChangedAfterOrderingIsKept() {
     fillCart(5, 2);
     UUID ordered = carts.get(customer).revision();
@@ -548,30 +565,20 @@ class OrderApiTests {
 
   private void fillCart(int unitsInStock, int quantity) {
     FakeCatalogService.sell(sku, "Shirt", "20.00");
-    receiveStock(unitsInStock);
+    FakeInventoryService.addStock(sku, unitsInStock);
     setQuantity(quantity);
-  }
-
-  private void receiveStock(int quantity) {
-    String warehouse =
-        read(
-            manage(
-                HttpMethod.POST,
-                "/warehouses",
-                "{\"code\": \"W-%s\", \"name\": \"Warehouse\"}".formatted(unique())),
-            "$.id");
-    manage(
-        HttpMethod.POST,
-        "/stock/receipts",
-        """
-        {"warehouseId": "%s", "sku": "%s", "quantity": %d, "reason": "Test"}
-        """
-            .formatted(warehouse, sku, quantity));
   }
 
   private void setQuantity(int quantity) {
     assertThat(send(HttpMethod.PUT, "/cart/items/" + sku, "{\"quantity\": %d}".formatted(quantity)))
         .hasStatusOk();
+  }
+
+  private UUID reservationOf(String orderId) {
+    return jdbc.sql("SELECT reservation_id FROM orders.customer_order WHERE id = ?::uuid")
+        .param(orderId)
+        .query(UUID.class)
+        .single();
   }
 
   /** Creates a process with some parts replaced, to control what happens in between. */
@@ -723,10 +730,7 @@ class OrderApiTests {
   }
 
   private int reservedUnits() {
-    return jdbc.sql("SELECT sum(reserved) FROM inventory.stock_item WHERE sku = ?")
-        .param(sku)
-        .query(Integer.class)
-        .single();
+    return FakeInventoryService.reservedUnits(sku);
   }
 
   private static String unique() {

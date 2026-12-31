@@ -44,6 +44,10 @@ never deleted, because orders refer to them.
 
 ## inventory
 
+These tables are in their own database, `inventory`. Only the inventory service can read it. It also
+has its own `platform` tables. If you upgraded from an older version, the schema `inventory_moved`
+in the database of the core is the old copy. Nothing uses it.
+
 ```mermaid
 erDiagram
     WAREHOUSE ||--o{ STOCK_ITEM : holds

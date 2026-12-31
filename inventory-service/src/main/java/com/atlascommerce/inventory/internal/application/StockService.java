@@ -36,8 +36,8 @@ public class StockService implements StockLevels {
   }
 
   @Override
-  public List<StockLevel> findNext(StockLevel previous, int limit) {
-    return stock.findLevelsAfter(previous, limit);
+  public List<StockLevel> findNext(String afterSku, UUID afterWarehouseId, int limit) {
+    return stock.findLevelsAfter(afterSku, afterWarehouseId, limit);
   }
 
   public List<StockMovement> latestMovements(String sku, UUID warehouseId) {

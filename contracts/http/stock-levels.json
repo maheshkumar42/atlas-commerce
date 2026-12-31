@@ -1,0 +1,17 @@
+{
+  "method": "GET",
+  "path": "/internal/v1/stock-levels",
+  "permission": "stock:copy",
+  "answer": {
+    "levels": [
+      {
+        "sku": "SKU-1",
+        "warehouseId": "00000000-0000-0000-0000-000000000003",
+        "warehouseCode": "EAST",
+        "warehouseName": "East",
+        "onHand": 5,
+        "reserved": 2
+      }
+    ]
+  }
+}

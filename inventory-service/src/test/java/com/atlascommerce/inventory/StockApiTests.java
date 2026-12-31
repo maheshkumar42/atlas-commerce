@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
-import com.atlascommerce.TestcontainersConfiguration;
+import com.atlascommerce.InventoryServiceTestConfiguration;
 import com.jayway.jsonpath.JsonPath;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -32,7 +32,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 @WithMockUser(authorities = {"stock:read", "stock:manage"})
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@Import(InventoryServiceTestConfiguration.class)
 class StockApiTests {
 
   @Autowired private MockMvcTester mvc;

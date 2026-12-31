@@ -1,20 +1,22 @@
 #!/bin/bash
 # Moves the tables of a service from the database of the core to its own database.
 #
-#   scripts/move-service.sh fulfillment
+#   scripts/move-service.sh inventory
 #
 # Stop the core first, and start the new service once, so that its tables exist. The new core does
 # not start before this script has finished. The old tables stay, with "_moved" after their name.
+#
+# If something goes wrong, nothing has moved, and you can run it again.
 set -euo pipefail
 
 service=${1:-}
 case $service in
   payments) topic=atlas.payments ;;
   fulfillment) topic=atlas.shipments ;;
-  # It has no events.
-  catalog) topic= ;;
+  # They have no events.
+  catalog | inventory) topic= ;;
   *)
-    echo "Usage: $0 payments|fulfillment|catalog" >&2
+    echo "Usage: $0 payments|fulfillment|catalog|inventory" >&2
     exit 1
     ;;
 esac
@@ -47,18 +49,26 @@ docker compose exec -T -e SERVICE="$service" -e TOPIC="$topic" postgres bash -eu
     fi
   done
 
-  pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --data-only --rows-per-insert 1000 --on-conflict-do-nothing \
-      --schema "$SERVICE" | new --single-transaction -o /dev/null
-
-  new -c ANALYZE
-  for table in $tables; do
-    before=$(old -c "SELECT count(*) FROM $SERVICE.$table")
-    after=$(new -c "SELECT count(*) FROM $SERVICE.$table")
-    echo "$table: $after of $before"
-    if [ "$before" != "$after" ]; then
-      stop "The numbers differ, so nothing was changed in the core. Do not start it."
-    fi
-  done
+  # The new service is running and may work with the data at once. So the numbers are compared
+  # before it can see anything, and data that was copied once is never copied again.
+  copied=$(new -c "SELECT obj_description(to_regnamespace(\$\$$SERVICE\$\$), \$\$pg_namespace\$\$)")
+  if [ "$copied" != "Copied from the core" ]; then
+    {
+      pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --data-only --column-inserts \
+          --rows-per-insert 1000 --schema "$SERVICE" || echo "SELECT \$\$The dump failed\$\$::int;"
+      for table in $tables; do
+        count=$(old -c "SELECT count(*) FROM $SERVICE.$table")
+        echo "DO \$check\$ BEGIN
+          IF (SELECT count(*) FROM $SERVICE.$table) <> $count THEN
+            RAISE EXCEPTION \$\$The numbers of $table differ. Was the new service already used?\$\$;
+          END IF;
+        END \$check\$;"
+        echo "$table: $count" >&2
+      done
+      echo "COMMENT ON SCHEMA $SERVICE IS \$\$Copied from the core\$\$;"
+    } | new --single-transaction -o /dev/null || stop "Nothing has moved. Do not start the new core."
+    new -c ANALYZE
+  fi
 
   old -c "ALTER SCHEMA $SERVICE RENAME TO ${SERVICE}_moved"
   echo "Everything has moved. You can start the core now."'
