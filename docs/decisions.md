@@ -681,3 +681,16 @@ and link to its replacement.
   review. Alerts about processors and memory: they often come when no customer has a problem.
 - **Consequences:** Most problems need a few minutes until the email comes, because short ones solve
   themselves. Nothing checks the monitoring itself yet.
+
+## ADR-057: Measure the whole system before tuning it
+
+- **Status:** Accepted
+- **Context:** We want Atlas to be faster, but guesses about slow parts are often wrong.
+- **Decision:** A script starts a separate copy of Atlas and sends customers with k6 at a fixed rate,
+  whether or not Atlas keeps up. We compare versions in turns, and keep a change only if the numbers are
+  better in every round. The first results: search counts only up to 1,000 products, and a cart is one query.
+- **Alternatives:** A fixed number of virtual customers who wait for each answer. When Atlas gets
+  slow, they send less, which hides the problem. Running this in CI: its computers are too different
+  from each other. Keeping the exact number of products: nobody needs to know that there are 27,143 shirts.
+- **Consequences:** Clients cannot show the exact number of a large result. Everything runs on one
+  computer, so the numbers only compare versions. We tried a larger connection pool, and dropped it.

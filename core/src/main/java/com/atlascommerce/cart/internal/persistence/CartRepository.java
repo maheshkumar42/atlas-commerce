@@ -2,7 +2,6 @@ package com.atlascommerce.cart.internal.persistence;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -15,6 +14,9 @@ public class CartRepository {
   private static final Duration TIME_LIMIT = Duration.ofDays(30);
 
   public record Line(String sku, int quantity) {}
+
+  /** A cart without names and prices. The revision is null if the customer has no cart. */
+  public record SavedCart(UUID revision, UUID promotionId, List<Line> lines) {}
 
   private final JdbcClient jdbc;
 
@@ -38,17 +40,37 @@ public class CartRepository {
         .list();
   }
 
-  public Optional<UUID> findPromotionId(UUID customerId) {
-    return jdbc.sql(
-            """
-            SELECT promotion_id FROM cart.cart
-            WHERE customer_id = :customerId AND promotion_id IS NOT NULL
-                AND updated_at > now() - make_interval(secs => :limit)
-            """)
-        .param("customerId", customerId)
-        .param("limit", TIME_LIMIT.toSeconds())
-        .query(UUID.class)
-        .optional();
+  /**
+   * Loads the whole cart with one query. So the revision always belongs to the items, without a
+   * transaction, and a database connection is busy only for a moment.
+   */
+  public SavedCart find(UUID customerId) {
+    record Row(UUID revision, UUID promotionId, String sku, Integer quantity) {}
+    List<Row> rows =
+        jdbc.sql(
+                """
+                -- An old cart keeps its revision, but is not "current", so it has nothing in it.
+                SELECT cart.revision, current.promotion_id, item.sku, item.quantity
+                FROM cart.cart cart
+                LEFT JOIN cart.cart current ON current.customer_id = cart.customer_id
+                    AND current.updated_at > now() - make_interval(secs => :limit)
+                LEFT JOIN cart.cart_item item ON item.customer_id = current.customer_id
+                WHERE cart.customer_id = :customerId
+                ORDER BY item.added_at, item.sku
+                """)
+            .param("customerId", customerId)
+            .param("limit", TIME_LIMIT.toSeconds())
+            .query(Row.class)
+            .list();
+    if (rows.isEmpty()) {
+      return new SavedCart(null, null, List.of());
+    }
+    List<Line> lines =
+        rows.stream()
+            .filter(row -> row.sku() != null)
+            .map(row -> new Line(row.sku(), row.quantity()))
+            .toList();
+    return new SavedCart(rows.getFirst().revision(), rows.getFirst().promotionId(), lines);
   }
 
   /**
@@ -77,13 +99,6 @@ public class CartRepository {
             """)
         .param("customerId", customerId)
         .update();
-  }
-
-  public Optional<UUID> findRevision(UUID customerId) {
-    return jdbc.sql("SELECT revision FROM cart.cart WHERE customer_id = :customerId")
-        .param("customerId", customerId)
-        .query(UUID.class)
-        .optional();
   }
 
   public void setQuantity(UUID customerId, String sku, int quantity) {

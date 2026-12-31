@@ -172,6 +172,20 @@ class CartApiTests {
   }
 
   @Test
+  void anEmptiedCartKeepsItsPromotion() {
+    String code = "KEEP-" + unique();
+    createPromotion(code, "PERCENT", "10", "0");
+    String sku = createProduct("60.00");
+    setQuantity(sku, 1);
+    applyPromotion(code);
+
+    send(HttpMethod.DELETE, "/cart/items/" + sku, "");
+
+    assertThat(this.<Integer>read(cart(), "$.items.length()")).isZero();
+    assertThat(this.<String>read(cart(), "$.promotionCode")).isEqualTo(code);
+  }
+
+  @Test
   void rejectsWrongPromotions() {
     String code = "CODE-" + unique();
 

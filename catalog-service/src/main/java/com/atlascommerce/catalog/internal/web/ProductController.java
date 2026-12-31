@@ -91,6 +91,7 @@ class ProductController {
     this.products = products;
   }
 
+  /** "totalItems" stops at 1,000, which then means "1,000 or more". Later pages still work. */
   @GetMapping
   @PreAuthorize(Access.PUBLIC)
   PageView<ProductSummary> search(@Valid @ParameterObject @ModelAttribute SearchRequest request) {

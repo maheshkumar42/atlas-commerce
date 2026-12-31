@@ -103,6 +103,12 @@ Practise an incident. This breaks something, and you find out what:
 scripts/incident.sh start
 ```
 
+Measure how much load Atlas can take, with a separate copy that is deleted afterwards:
+
+```bash
+./mvnw package -DskipTests && load-test/run.py
+```
+
 To run everything in containers instead:
 
 ```bash

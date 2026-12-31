@@ -26,6 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ProductService {
 
+  static final int MOST_COUNTED = 1000;
+
   private final ProductRepository products;
   private final CategoryRepository categories;
   private final PriceChangeRepository priceChanges;
@@ -42,9 +44,25 @@ public class ProductService {
     this.audit = audit;
   }
 
+  /** Counts only up to {@link #MOST_COUNTED} products, because counting takes most of the time. */
   public PageView<ProductSummary> search(ProductSearch search) {
-    return PageView.of(
-        products.findAll(search.specification(), search.pageable()).map(ProductSummary::of));
+    var specification = search.specification();
+    var found =
+        products.findBy(specification, query -> query.project("category").slice(search.pageable()));
+    // The last page tells the number without counting.
+    boolean isLast = !found.hasNext() && found.hasContent();
+    long total =
+        isLast
+            ? Math.min(MOST_COUNTED, search.pageable().getOffset() + found.getNumberOfElements())
+            : products.countUpTo(MOST_COUNTED, specification);
+    int size = found.getSize();
+    // Not with PageImpl, which replaces the total with its own on pages after the limit.
+    return new PageView<>(
+        found.map(ProductSummary::of).getContent(),
+        found.getNumber(),
+        size,
+        total,
+        Math.ceilDiv((int) total, size));
   }
 
   public List<PriceChangeView> priceHistory(UUID id) {

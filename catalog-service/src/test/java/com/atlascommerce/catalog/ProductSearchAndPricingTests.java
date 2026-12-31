@@ -4,13 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
 import com.atlascommerce.CatalogServiceTestConfiguration;
+import com.atlascommerce.catalog.internal.persistence.ProductRepository;
 import com.jayway.jsonpath.JsonPath;
+import jakarta.persistence.EntityManagerFactory;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -21,6 +24,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
@@ -33,6 +37,9 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 class ProductSearchAndPricingTests {
 
   @Autowired private MockMvcTester mvc;
+  @Autowired private JdbcClient jdbc;
+  @Autowired private ProductRepository products;
+  @Autowired private EntityManagerFactory entities;
 
   /** Every test searches only its own category, so tests cannot affect each other. */
   private String categoryId;
@@ -103,6 +110,62 @@ class ProductSearchAndPricingTests {
     assertThat(all).hasSize(7).doesNotHaveDuplicates();
     assertThat(search("&size=3")).bodyJson().extractingPath("$.totalItems").isEqualTo(7);
     assertThat(search("&size=3")).bodyJson().extractingPath("$.totalPages").isEqualTo(3);
+    assertThat(search("&size=3&page=2")).bodyJson().extractingPath("$.totalItems").isEqualTo(7);
+    assertThat(search("&size=3&page=9"))
+        .as("after the last page")
+        .bodyJson()
+        .extractingPath("$.totalItems")
+        .isEqualTo(7);
+  }
+
+  @Test
+  void stopsCountingButNotShowing() throws Exception {
+    createProduct("Product", "10.00");
+    jdbc.sql(
+            """
+            INSERT INTO catalog.product
+            SELECT gen_random_uuid(), 'COPY-' || n, name, description, price_amount, price_currency,
+                category_id, active, version, created_at, updated_at
+            FROM catalog.product, generate_series(1, 1049) AS n
+            WHERE category_id = ?::uuid
+            """)
+        .param(categoryId)
+        .update();
+
+    assertThat(search("&size=100")).bodyJson().extractingPath("$.totalItems").isEqualTo(1000);
+    assertThat(names("&size=100&page=10")).as("the last page").hasSize(50);
+    assertThat(search("&size=100&page=10"))
+        .bodyJson()
+        .extractingPath("$.totalItems")
+        .isEqualTo(1000);
+    assertThat(search("&size=50&page=20"))
+        .as("a page after the limit, with another one after it")
+        .bodyJson()
+        .extractingPath("$.totalItems")
+        .isEqualTo(1000);
+    assertThat(products.countUpTo(10, (product, query, cb) -> cb.conjunction()))
+        .as("the database stops counting")
+        .isEqualTo(10);
+    assertThat(search("&size=100&page=11"))
+        .bodyJson()
+        .extractingPath("$.totalItems")
+        .isEqualTo(1000);
+  }
+
+  @Test
+  void doesNotAskForTheCategoryOfEachProduct() throws Exception {
+    for (int i = 0; i < 5; i++) {
+      createProduct("Product " + i, "10.00");
+    }
+    var statistics = entities.unwrap(SessionFactory.class).getStatistics();
+    statistics.setStatisticsEnabled(true);
+    statistics.clear();
+
+    names("&size=3");
+
+    assertThat(statistics.getPrepareStatementCount())
+        .as("the products and their number")
+        .isEqualTo(2);
   }
 
   @ParameterizedTest

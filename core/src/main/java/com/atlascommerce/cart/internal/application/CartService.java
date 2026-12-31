@@ -6,6 +6,7 @@ import com.atlascommerce.cart.internal.domain.PricingRules;
 import com.atlascommerce.cart.internal.domain.Promotion;
 import com.atlascommerce.cart.internal.persistence.CartRepository;
 import com.atlascommerce.cart.internal.persistence.CartRepository.Line;
+import com.atlascommerce.cart.internal.persistence.CartRepository.SavedCart;
 import com.atlascommerce.cart.internal.persistence.PromotionRepository;
 import com.atlascommerce.catalog.CatalogProduct;
 import com.atlascommerce.catalog.ProductCatalog;
@@ -22,7 +23,6 @@ import java.util.stream.Collectors;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -42,10 +42,6 @@ public class CartService implements ShoppingCarts {
   private final ProductCatalog catalog;
   private final PricingRules rules;
   private final TransactionTemplate transaction;
-  private final TransactionTemplate snapshot;
-
-  /** The saved part of a cart, without names and prices. */
-  private record SavedCart(UUID revision, List<Line> lines, Promotion promotion) {}
 
   CartService(
       CartRepository carts,
@@ -58,16 +54,12 @@ public class CartService implements ShoppingCarts {
     this.catalog = catalog;
     this.rules = rules;
     this.transaction = new TransactionTemplate(transactions);
-    // Every query sees the same moment, so the revision always belongs to the items.
-    this.snapshot = new TransactionTemplate(transactions);
-    snapshot.setReadOnly(true);
-    snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
   }
 
   /** Calculates the cart with the prices of this moment. */
   @Override
   public CartView get(UUID customerId) {
-    SavedCart cart = snapshot.execute(status -> load(customerId));
+    SavedCart cart = carts.find(customerId);
     List<Line> lines = cart.lines();
     var products = catalog.find(lines.stream().map(Line::sku).collect(Collectors.toSet()));
     List<CartView.Item> items =
@@ -79,7 +71,8 @@ public class CartService implements ShoppingCarts {
             .map(CartView.Item::lineTotal)
             .reduce(Money.ZERO, Money::plus);
     Instant now = Instant.now();
-    Promotion promotion = cart.promotion();
+    Promotion promotion =
+        cart.promotionId() == null ? null : promotions.findById(cart.promotionId()).orElse(null);
     Money discount = promotion == null ? Money.ZERO : promotion.discount(subtotal, now);
 
     return new CartView(
@@ -89,13 +82,6 @@ public class CartService implements ShoppingCarts {
         promotion == null ? null : promotion.problem(subtotal, now).orElse(null),
         rules.totals(subtotal, discount),
         !items.isEmpty() && items.stream().allMatch(CartView.Item::available));
-  }
-
-  private SavedCart load(UUID customerId) {
-    return new SavedCart(
-        carts.findRevision(customerId).orElse(null),
-        carts.findLines(customerId),
-        carts.findPromotionId(customerId).flatMap(promotions::findById).orElse(null));
   }
 
   /** Sets the quantity instead of adding to it, so repeating a request changes nothing. */

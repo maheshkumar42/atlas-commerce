@@ -43,10 +43,55 @@ now asks another service for the prices.
 
 Just after a start, both are several times slower, until Java has compiled the code.
 
+## The whole of Atlas under load, December 2026
+
+`load-test/run.py` starts its own copy of Atlas with 200,000 products and 400 customers. Then it sends
+more and more customers with k6. For each order, there are 4 looks at a cart and 20 looks at products.
+Atlas keeps up if fewer than 1% of the requests fail, and 95% are faster than a limit for each kind
+of request, for example 1.5 seconds for an order.
+
+```bash
+./mvnw package -DskipTests && load-test/run.py
+```
+
+**Setup:** a Mac with an M1 processor and 16 GB of memory, on which the services, the databases, k6
+and the usual programs of a developer all run. So these numbers compare versions, and say little about
+a real server. We ran both versions in turns.
+
+| Middle value at 10 orders per second | Before, two runs | After, two runs |
+|---|---|---|
+| Search | 133 and 189 ms | 44 and 131 ms |
+| Look at the cart | 294 and 225 ms | 16 and 58 ms |
+| Change the cart | 472 and 542 ms | 67 and 204 ms |
+| Place an order | 2,414 and 2,286 ms | 628 and 1,200 ms |
+| Atlas keeps up | never | in one of the two |
+
+In two more runs, the old version was too slow with only 5 orders per second. That also happened to the
+new version twice, though by less: 95% of the orders took up to 1.5 and 1.9 seconds.
+
+What we found, and what we did:
+
+1. **Search counted every match.** Each page of products needed a second query, which counted up to
+   190,000 products. Now it stops at 1,000. With 10 customers at a time, PostgreSQL answers 23 times
+   more of these queries (measured with a limit of 10,000).
+2. **PostgreSQL chose the wrong index for rare words.** It expected 1,940 products for "kettle 77", but
+   there are 150. With better statistics, the query takes 0.7 instead of 70 ms.
+3. **Reading a cart needed 7 trips to the database,** 3 of them only to change the isolation level.
+   Now it is one query. Every order reads the cart too.
+4. **More database connections did not help.** Up to 128 requests waited for the 10 connections of the
+   core, so we tried 20. The results were not reliably better, and at 20 orders per second the requests
+   waited in the catalog instead. We kept 10.
+
+At 20 orders per second, all versions are too slow. PostgreSQL then uses 2 processors, and the services
+wait for it.
+
+**Not explained:** in some runs, 1 to 4 of about 2,000 requests got no answer within 25 seconds, in both
+versions. It did not happen in the runs in which we recorded every request.
+
 ## Known limits
 
-- **Total counts:** counting the matches for a common word (27,000 products)
-  takes about 58 ms in the database.
+- **Number of products found:** `totalItems` stops at 1,000, which means "1,000 or more".
+
 - **Deep pages:** skipped products must still be read, so pages stop at 500.
 - **Redis outage:** each product read takes about 0.5 seconds because it waits
   for two Redis timeouts. A circuit breaker will fix this in Phase 13.
