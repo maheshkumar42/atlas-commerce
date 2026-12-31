@@ -35,13 +35,6 @@ class AtlasCommerceApplicationTests {
 
     assertThat(schemas)
         .contains(
-            "identity",
-            "catalog",
-            "inventory",
-            "cart",
-            "orders",
-            "fulfillment",
-            "notifications",
-            "reporting");
+            "identity", "catalog", "inventory", "cart", "orders", "notifications", "reporting");
   }
 }

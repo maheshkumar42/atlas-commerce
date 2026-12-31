@@ -2,18 +2,20 @@ package com.atlascommerce.orders.internal.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
+import com.atlascommerce.FakeFulfillmentService;
 import com.atlascommerce.FakePaymentService;
 import com.atlascommerce.TestcontainersConfiguration;
 import com.atlascommerce.fulfillment.ShipmentTracking;
 import com.atlascommerce.fulfillment.Shipments;
-import com.atlascommerce.fulfillment.internal.application.WarehouseWork;
 import com.atlascommerce.orders.TestShop;
 import com.atlascommerce.orders.internal.domain.OrderState;
 import com.atlascommerce.orders.internal.persistence.OrderRepository;
 import com.atlascommerce.payments.Payments;
 import com.atlascommerce.platform.ConflictException;
 import com.atlascommerce.platform.NotFoundException;
+import com.atlascommerce.platform.UnavailableException;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -28,14 +30,11 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @Import({TestcontainersConfiguration.class, TestShop.class})
 class DeliveryTests {
 
-  private static final UUID PICKER = UUID.randomUUID();
-
   @Autowired private OrderProcess process;
   @Autowired private OrderQueries queries;
   @Autowired private OrderRepository orders;
   @Autowired private Shipments shipments;
   @Autowired private Payments payments;
-  @Autowired private WarehouseWork warehouse;
   @Autowired private TestShop shop;
   @Autowired private JdbcClient jdbc;
 
@@ -52,18 +51,15 @@ class DeliveryTests {
     process.resume(id);
     assertThat(state()).isEqualTo(OrderState.FULFILLMENT_PENDING);
     assertThat(isWaitingForJob()).isFalse();
-    var parcel = warehouse.get(shipment());
-    assertThat(parcel.address().city()).isEqualTo("Austin");
-    assertThat(parcel.items())
-        .singleElement()
-        .satisfies(item -> {
-          assertThat(item.sku()).isEqualTo(purchase.sku());
-          assertThat(item.quantity()).isEqualTo(2);
-        });
+    var parcel = FakeFulfillmentService.requestOf(id);
+    assertThat(parcel.at("/address/city").asString()).isEqualTo("Austin");
+    assertThat(parcel.get("items")).hasSize(1);
+    assertThat(parcel.at("/items/0/sku").asString()).isEqualTo(purchase.sku());
+    assertThat(parcel.at("/items/0/quantity").asInt()).isEqualTo(2);
 
     pack();
     assertThat(state()).isEqualTo(OrderState.READY_TO_SHIP);
-    assertThatExceptionOfType(ConflictException.class).isThrownBy(this::ship);
+    assertThatIllegalStateException().isThrownBy(this::ship);
     assertThatExceptionOfType(ConflictException.class)
         .isThrownBy(() -> process.cancelOwn(customer(), id));
 
@@ -77,7 +73,7 @@ class DeliveryTests {
     assertThat(state()).isEqualTo(OrderState.SHIPPED);
     assertThat(stock()).isEqualTo("3 0");
 
-    warehouse.deliver(shipment());
+    FakeFulfillmentService.deliver(id);
     shop.sendShipmentEvents(id);
     assertThat(state()).isEqualTo(OrderState.DELIVERED);
     var tracking = queries.getOwnShipment(customer(), id);
@@ -111,7 +107,7 @@ class DeliveryTests {
 
     process.resume(id);
     assertThat(problem()).isEqualTo("The payment provider did not answer.");
-    assertThatExceptionOfType(ConflictException.class).isThrownBy(this::ship);
+    assertThatIllegalStateException().isThrownBy(this::ship);
 
     process.resume(id);
     assertThat(problem()).isNull();
@@ -159,27 +155,27 @@ class DeliveryTests {
 
     assertThat(money()).contains("VOIDED");
     assertThat(stock()).isEqualTo("5 0");
-    assertThatExceptionOfType(ConflictException.class).isThrownBy(this::ship);
+    assertThatIllegalStateException().isThrownBy(this::ship);
   }
 
   @Test
   void cancellingStopsTheWarehouse() {
     place("tok_approved");
     process.resume(id);
-    warehouse.startPicking(shipment(), PICKER);
+    FakeFulfillmentService.pick(id);
 
     process.cancelOwn(customer(), id);
 
     assertThat(state()).isEqualTo(OrderState.CANCELLED);
-    assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> warehouse.pack(shipment()));
+    assertThatIllegalStateException().isThrownBy(() -> FakeFulfillmentService.pack(id));
   }
 
   @Test
   void cancellingWinsWhenTheParcelWasPackedAtTheSameMoment() {
     place("tok_approved");
     process.resume(id);
-    warehouse.startPicking(shipment(), PICKER);
-    warehouse.pack(shipment());
+    FakeFulfillmentService.pick(id);
+    FakeFulfillmentService.pack(id);
 
     process.cancelOwn(customer(), id);
     shop.sendShipmentEvents(id);
@@ -196,7 +192,7 @@ class DeliveryTests {
     pack();
     process.resume(id);
     ship();
-    warehouse.failDelivery(shipment(), "Nobody was home.");
+    FakeFulfillmentService.failDelivery(id, "Nobody was home.");
     shop.sendShipmentEvents(id);
 
     process.resume(id);
@@ -209,6 +205,44 @@ class DeliveryTests {
         .isEqualTo("Nobody was home.");
   }
 
+  @Test
+  void anOrderWaitsWhileTheWarehouseDoesNotAnswer() {
+    place("tok_approved");
+    FakeFulfillmentService.loseAnswers(id);
+
+    assertThatExceptionOfType(UnavailableException.class).isThrownBy(() -> process.resume(id));
+    assertThat(state()).isEqualTo(OrderState.CONFIRMED);
+    assertThat(isWaitingForJob()).isTrue();
+    process.resume(id);
+    assertThat(state()).isEqualTo(OrderState.FULFILLMENT_PENDING);
+
+    pack();
+    assertThatExceptionOfType(UnavailableException.class).isThrownBy(() -> process.resume(id));
+    assertThat(money()).contains("CAPTURED");
+    assertThat(isWaitingForJob()).isTrue();
+    process.resume(id);
+    assertThat(isWaitingForJob()).isFalse();
+    assertThat(money()).containsOnlyOnce("CAPTURED");
+    ship();
+    assertThat(state()).isEqualTo(OrderState.SHIPPED);
+  }
+
+  @Test
+  void aCancellationIsNotFinishedBeforeTheWarehouseConfirmsIt() {
+    place("tok_approved");
+    process.resume(id);
+    FakeFulfillmentService.loseAnswers(id);
+
+    assertThat(process.cancelOwn(customer(), id).state()).isEqualTo(OrderState.CANCELLING);
+    assertThat(money()).as("nothing is given back yet").contains("HELD");
+    assertThat(stock()).isEqualTo("5 2");
+
+    process.resume(id);
+    assertThat(state()).isEqualTo(OrderState.CANCELLED);
+    assertThat(money()).contains("VOIDED");
+    assertThat(stock()).isEqualTo("5 0");
+  }
+
   private void place(String token) {
     purchase = shop.prepare(token, 5);
     var order = process.place(purchase.request());
@@ -217,25 +251,18 @@ class DeliveryTests {
   }
 
   private void pack() {
-    warehouse.startPicking(shipment(), PICKER);
-    warehouse.pack(shipment());
+    FakeFulfillmentService.pick(id);
+    FakeFulfillmentService.pack(id);
     shop.sendShipmentEvents(id);
   }
 
   private void ship() {
-    warehouse.ship(shipment(), "DHL", "TRACK-1");
+    FakeFulfillmentService.ship(id);
     shop.sendShipmentEvents(id);
   }
 
   private UUID customer() {
     return purchase.request().customerId();
-  }
-
-  private UUID shipment() {
-    return jdbc.sql("SELECT id FROM fulfillment.shipment WHERE order_id = ?")
-        .param(id)
-        .query(UUID.class)
-        .single();
   }
 
   private OrderState state() {

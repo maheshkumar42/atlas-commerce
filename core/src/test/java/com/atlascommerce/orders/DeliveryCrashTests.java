@@ -3,9 +3,9 @@ package com.atlascommerce.orders;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.atlascommerce.Crashes;
+import com.atlascommerce.FakeFulfillmentService;
 import com.atlascommerce.FakePaymentService;
 import com.atlascommerce.TestcontainersConfiguration;
-import com.atlascommerce.fulfillment.internal.application.WarehouseWork;
 import com.atlascommerce.orders.internal.application.OrderProcess;
 import com.atlascommerce.orders.internal.domain.OrderState;
 import java.util.List;
@@ -31,12 +31,18 @@ class DeliveryCrashTests {
 
   private enum Story {
     PAYMENT_ANSWER_LOST("tok_capture_lost", OrderState.DELIVERED),
+    WAREHOUSE_ANSWERS_LOST("tok_approved", OrderState.DELIVERED),
     PAYMENT_REFUSED_ONCE("tok_capture_declined", OrderState.DELIVERED),
     NEVER_ARRIVED("tok_refund_lost", OrderState.DELIVERY_FAILED),
-    CANCELLED_WHILE_PICKING("tok_approved", OrderState.CANCELLED);
+    CANCELLED_WHILE_PICKING("tok_approved", OrderState.CANCELLED),
+    CANCELLATION_ANSWER_LOST("tok_approved", OrderState.CANCELLED);
 
     private final String token;
     private final OrderState end;
+
+    boolean losesAnswersOfTheWarehouse() {
+      return this == WAREHOUSE_ANSWERS_LOST || this == CANCELLATION_ANSWER_LOST;
+    }
 
     Story(String token, OrderState end) {
       this.token = token;
@@ -45,7 +51,6 @@ class DeliveryCrashTests {
   }
 
   @Autowired private OrderProcess process;
-  @Autowired private WarehouseWork warehouse;
   @Autowired private JdbcClient jdbc;
   @Autowired private TestShop shop;
 
@@ -60,6 +65,9 @@ class DeliveryCrashTests {
       int crash = point;
       var purchase = shop.prepare(story.token, 5);
       UUID id = process.place(purchase.request()).id();
+      if (story.losesAnswersOfTheWarehouse()) {
+        FakeFulfillmentService.loseAnswers(id);
+      }
       survived = Crashes.survives(() -> passed.incrementAndGet() == crash, () -> finish(story, id));
       finish(story, id);
       check(story, id, purchase.sku(), story + " with a crash at point " + point);
@@ -85,34 +93,25 @@ class DeliveryCrashTests {
   }
 
   /** Does the next step in the warehouse, if there is one. */
-  private void work(Story story, UUID orderId) {
-    var found =
-        jdbc.sql("SELECT id FROM fulfillment.shipment WHERE order_id = ?")
-            .param(orderId)
-            .query(UUID.class)
-            .optional();
-    if (found.isEmpty()) {
-      return;
-    }
-    UUID id = found.get();
-    switch (warehouse.get(id).state()) {
-      case REQUESTED -> warehouse.startPicking(id, new UUID(0, 1));
-      case PICKING -> {
-        if (story == Story.CANCELLED_WHILE_PICKING) {
-          process.cancelForCustomer(orderId, "Test");
+  private void work(Story story, UUID id) {
+    switch (FakeFulfillmentService.stateOf(id)) {
+      case "REQUESTED" -> FakeFulfillmentService.pick(id);
+      case "PICKING" -> {
+        if (story.end == OrderState.CANCELLED) {
+          process.cancelForCustomer(id, "Test");
         } else {
-          warehouse.pack(id);
+          FakeFulfillmentService.pack(id);
         }
       }
-      case READY_TO_SHIP -> warehouse.ship(id, "DHL", "TRACK-1");
-      case SHIPPED -> {
+      case "READY_TO_SHIP" -> FakeFulfillmentService.ship(id);
+      case "SHIPPED" -> {
         if (story == Story.NEVER_ARRIVED) {
-          warehouse.failDelivery(id, "Nobody was home.");
+          FakeFulfillmentService.failDelivery(id, "Nobody was home.");
         } else {
-          warehouse.deliver(id);
+          FakeFulfillmentService.deliver(id);
         }
       }
-      case PACKED, DELIVERED, DELIVERY_FAILED, CANCELLED -> {
+      case null, default -> {
         // The warehouse has nothing to do.
       }
     }
@@ -136,7 +135,9 @@ class DeliveryCrashTests {
 
   private void check(Story story, UUID id, String sku, String situation) {
     boolean left = story.end != OrderState.CANCELLED;
-    assertThat(shipmentState(id)).as(situation + ": shipment").isEqualTo(story.end.name());
+    assertThat(FakeFulfillmentService.stateOf(id))
+        .as(situation + ": shipment")
+        .isEqualTo(story.end.name());
     assertThat(
             jdbc.sql("SELECT on_hand || ' ' || reserved FROM inventory.stock_item WHERE sku = ?")
                 .param(sku)
@@ -174,21 +175,9 @@ class DeliveryCrashTests {
         .single();
   }
 
-  private String shipmentState(UUID orderId) {
-    return jdbc.sql("SELECT state FROM fulfillment.shipment WHERE order_id = ?")
-        .param(orderId)
-        .query(String.class)
-        .single();
-  }
-
-  private List<String> events(UUID orderId) {
-    return jdbc.sql(
-            """
-            SELECT type FROM platform.outbox_event
-            WHERE topic = 'atlas.shipments' AND key = ? ORDER BY position
-            """)
-        .param(orderId.toString())
-        .query(String.class)
-        .list();
+  private static List<String> events(UUID orderId) {
+    return FakeFulfillmentService.eventsOf(orderId).stream()
+        .map(FakeFulfillmentService.Event::type)
+        .toList();
   }
 }

@@ -2,7 +2,6 @@ package com.atlascommerce;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.atlascommerce.fulfillment.ShipmentEvent;
 import com.atlascommerce.orders.OrderEvent;
 import com.atlascommerce.platform.DomainEvent;
 import com.atlascommerce.platform.Money;
@@ -38,11 +37,7 @@ class EventContractTests {
         new OrderEvent.Placed(ORDER, OTHER, List.of(line), AMOUNT),
         new OrderEvent.Confirmed(ORDER, OTHER),
         new OrderEvent.Rejected(ORDER, OTHER, "Why"),
-        new OrderEvent.Cancelled(ORDER, OTHER, "Why"),
-        new ShipmentEvent.Packed(ORDER, OTHER),
-        new ShipmentEvent.Shipped(ORDER, OTHER),
-        new ShipmentEvent.Delivered(ORDER, OTHER),
-        new ShipmentEvent.DeliveryFailed(ORDER, OTHER));
+        new OrderEvent.Cancelled(ORDER, OTHER, "Why"));
   }
 
   @ParameterizedTest
@@ -72,9 +67,6 @@ class EventContractTests {
   @Test
   void everyEventHasAContract() {
     assertThat(events().map(Object::getClass))
-        .containsExactlyInAnyOrderElementsOf(
-            Stream.of(OrderEvent.class, ShipmentEvent.class)
-                .<Class<?>>flatMap(type -> Stream.of(type.getPermittedSubclasses()))
-                .toList());
+        .containsExactlyInAnyOrder(OrderEvent.class.getPermittedSubclasses());
   }
 }

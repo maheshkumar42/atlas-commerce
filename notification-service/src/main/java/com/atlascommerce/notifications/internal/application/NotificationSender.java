@@ -29,13 +29,14 @@ class NotificationSender {
   private static final Logger log = LoggerFactory.getLogger(NotificationSender.class);
 
   /**
-   * Then the mail server or the core is probably down, and the other emails wait for the next
-   * round.
+   * Then the mail server or another service is probably down, and the other emails wait for the
+   * next round.
    */
   private static final int MAX_FAILURES_IN_A_ROW = 3;
 
   private final NotificationRepository notifications;
   private final Core core;
+  private final Fulfillment fulfillment;
   private final MailSender mail;
   private final String sender;
   private final TransactionTemplate transaction;
@@ -43,11 +44,13 @@ class NotificationSender {
   NotificationSender(
       NotificationRepository notifications,
       Core core,
+      Fulfillment fulfillment,
       MailSender mail,
       @Value("${atlas.mail.sender}") String sender,
       TransactionTemplate transaction) {
     this.notifications = notifications;
     this.core = core;
+    this.fulfillment = fulfillment;
     this.mail = mail;
     this.sender = sender;
     this.transaction = transaction;
@@ -106,7 +109,7 @@ class NotificationSender {
   private SimpleMailMessage message(Notification notification) {
     var orderId = notification.orderId();
     String address = core.getEmail(notifications.findCustomer(orderId).orElseThrow());
-    var parcel = notification.type().needsParcel() ? core.getParcel(orderId) : null;
+    var parcel = notification.type().needsParcel() ? fulfillment.getParcel(orderId) : null;
     var email = Email.about(notification, parcel);
     var message = new SimpleMailMessage();
     message.setFrom(sender);

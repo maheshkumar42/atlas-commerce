@@ -2,11 +2,6 @@ package com.atlascommerce;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.atlascommerce.fulfillment.DeliveryAddress;
-import com.atlascommerce.fulfillment.ShipmentItem;
-import com.atlascommerce.fulfillment.ShipmentRequest;
-import com.atlascommerce.fulfillment.Shipments;
-import com.atlascommerce.fulfillment.internal.application.WarehouseWork;
 import com.atlascommerce.identity.internal.application.UserService;
 import java.time.Duration;
 import java.util.List;
@@ -21,7 +16,6 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.JsonNode;
@@ -35,9 +29,6 @@ class InternalApiTests {
 
   @Autowired private MockMvcTester mvc;
   @Autowired private UserService users;
-  @Autowired private Shipments shipments;
-  @Autowired private WarehouseWork warehouse;
-  @Autowired private JdbcClient jdbc;
   @Autowired private JsonMapper json;
 
   @Test
@@ -53,13 +44,10 @@ class InternalApiTests {
     var foundEmail = get(emailContract, customer, token);
     assertSameShape(foundEmail, emailContract);
     assertThat(body(foundEmail).get("email").asString()).isEqualTo(email);
-
-    var shipmentContract = Contracts.http("order-shipment");
-    assertSameShape(get(shipmentContract, orderThatNeverArrived(), token), shipmentContract);
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"customer-email", "order-shipment"})
+  @ValueSource(strings = "customer-email")
   void needsExactlyTheRightPermission(String name) {
     var contract = Contracts.http(name);
     var id = UUID.randomUUID();
@@ -94,7 +82,7 @@ class InternalApiTests {
             .get("accessToken")
             .asString();
 
-    for (String path : List.of("managed-orders", "shipments", "reports/sales", "audit-entries")) {
+    for (String path : List.of("managed-orders", "reports/sales", "audit-entries")) {
       assertThat(mvc.get().uri("/api/v1/" + path).header("Authorization", "Bearer " + token))
           .hasStatus(HttpStatus.FORBIDDEN);
     }
@@ -111,27 +99,6 @@ class InternalApiTests {
   private void assertSameShape(MvcTestResult result, JsonNode contract) {
     assertThat(result).hasStatusOk();
     assertThat(Contracts.shape(body(result))).isEqualTo(Contracts.shape(contract.get("answer")));
-  }
-
-  private UUID orderThatNeverArrived() {
-    var orderId = UUID.randomUUID();
-    shipments.request(
-        new ShipmentRequest(
-            orderId,
-            UUID.randomUUID(),
-            List.of(new ShipmentItem("SKU-1", "Shirt", 2)),
-            new DeliveryAddress("Ana Diaz", "1 Main St", null, "Austin", "TX", "78701", "US")));
-    UUID id =
-        jdbc.sql("SELECT id FROM fulfillment.shipment WHERE order_id = ?")
-            .param(orderId)
-            .query(UUID.class)
-            .single();
-    warehouse.startPicking(id, UUID.randomUUID());
-    warehouse.pack(id);
-    shipments.release(orderId);
-    warehouse.ship(id, "DHL", "TRACK-1");
-    warehouse.failDelivery(id, "Nobody was home.");
-    return orderId;
   }
 
   private static String tokenWith(String... permissions) {

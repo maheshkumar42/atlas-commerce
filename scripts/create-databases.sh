@@ -9,7 +9,7 @@ admin() {
   psql -v ON_ERROR_STOP=1 -qtA -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"
 }
 
-for service in notifications payments; do
+for service in notifications payments fulfillment; do
   if [ -z "$(admin -c "SELECT 1 FROM pg_roles WHERE rolname = '$service'")" ]; then
     # Locally, all services share one password. Elsewhere, give each its own.
     admin -v password="$POSTGRES_PASSWORD" <<<"CREATE ROLE $service LOGIN PASSWORD :'password';"

@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.atlascommerce.Contracts;
 import com.atlascommerce.TestcontainersConfiguration;
-import com.atlascommerce.fulfillment.ShipmentEvent;
 import com.atlascommerce.orders.OrderEvent;
 import com.atlascommerce.platform.DomainEvent;
 import com.atlascommerce.platform.Money;
@@ -36,7 +35,7 @@ class SalesReportTests {
   private static final String DAY = "2026-12-01";
   private static final UUID CUSTOMER = UUID.randomUUID();
 
-  /** The payment service sends it. The content comes from the folder "contracts". */
+  /** Comes from another service. The content is an example from the folder "contracts". */
   private record Payment(String type, UUID orderId, Money amount) implements DomainEvent {
 
     @Override
@@ -55,6 +54,25 @@ class SalesReportTests {
           .toString()
           .replace(example.get("orderId").asString(), orderId.toString())
           .replace(example.at("/amount/amount").asString(), amount.amount().toString());
+    }
+  }
+
+  /** Also comes from another service. */
+  private record Shipment(String type, UUID orderId) implements DomainEvent {
+
+    @Override
+    public String topic() {
+      return Contracts.event(type).get("topic").asString();
+    }
+
+    @Override
+    public UUID key() {
+      return orderId;
+    }
+
+    String content() {
+      var example = Contracts.event(type).get("content");
+      return example.toString().replace(example.get("orderId").asString(), orderId.toString());
     }
   }
 
@@ -166,7 +184,7 @@ class SalesReportTests {
     ship("2026-12-01T14:00:00Z", "2026-12-02T14:00:00Z");
     // One slow parcel does not change the median much.
     var slow = ship("2026-12-09T10:00:00Z", null);
-    handle(new ShipmentEvent.DeliveryFailed(slow, UUID.randomUUID()));
+    handle(new Shipment("shipment.delivery-failed.v1", slow));
     confirm(placed("2026-12-01T10:00:00Z", "SKU-1", 1, "1.00"));
     placed("2026-12-01T10:00:00Z", "SKU-1", 1, "1.00");
     confirm(placed("2026-12-02T10:00:00Z", "SKU-1", 1, "1.00"));
@@ -185,9 +203,9 @@ class SalesReportTests {
   private UUID ship(String shipped, String delivered) {
     var id = placed("2026-12-01T10:00:00Z", "SKU-1", 1, "1.00");
     // The events of the shipment can arrive before the confirmation.
-    handle(new ShipmentEvent.Shipped(id, UUID.randomUUID()), Instant.parse(shipped));
+    handle(new Shipment("shipment.shipped.v1", id), Instant.parse(shipped));
     if (delivered != null) {
-      handle(new ShipmentEvent.Delivered(id, UUID.randomUUID()), Instant.parse(delivered));
+      handle(new Shipment("shipment.delivered.v1", id), Instant.parse(delivered));
     }
     confirm(id);
     return id;
@@ -223,7 +241,11 @@ class SalesReportTests {
 
   private void handle(DomainEvent event, Instant time) {
     String content =
-        event instanceof Payment payment ? payment.content() : json.writeValueAsString(event);
+        switch (event) {
+          case Payment payment -> payment.content();
+          case Shipment shipment -> shipment.content();
+          default -> json.writeValueAsString(event);
+        };
     sales.handle(new ReceivedEvent(UUID.randomUUID(), event.type(), time, content));
   }
 

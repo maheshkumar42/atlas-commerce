@@ -545,3 +545,29 @@ and link to its replacement.
 - **Alternatives:** Writing to both databases for some time, which avoids the interruption but is
   hard to get right with money; a warning in the instructions, which is easy to miss.
 - **Consequences:** The shop stops for about a minute during this upgrade.
+
+## ADR-046: A missing answer from the warehouse is an error, not a state
+
+- **Status:** Accepted
+- **Context:** Orders ask the fulfillment service to send, release or stop a parcel. As with
+  payments, an answer can get lost.
+- **Decision:** Every call either succeeds or throws `UnavailableException`. The order then keeps
+  its state, and a job tries again. Unlike a payment, a parcel needs no result "unknown", because
+  no customer waits for it, and no decision depends on it.
+- **Alternatives:** Commands through Kafka, which would wait for the service by themselves. But a
+  cancellation needs a clear answer before we return the money.
+- **Consequences:** While the service is down, orders are confirmed as usual, and cancellations stay
+  in `CANCELLING`. After an outage, it can take a minute or more until an order continues.
+
+## ADR-047: One script moves the tables of every module
+
+- **Status:** Accepted, extends ADR-045
+- **Context:** Each module that leaves the core has to take its data with it, without losing or
+  repeating anything.
+- **Decision:** `scripts/move-service.sh` does it for every module. It also waits until the old core
+  has sent all events of the module. Otherwise, the new service could publish a later event of the
+  same order first.
+- **Alternatives:** A script for each module, which would repeat the same checks; letting the new
+  service read the old database, which would keep both tied together.
+- **Consequences:** The names of the tables must stay the same during the move. They can change
+  afterwards.

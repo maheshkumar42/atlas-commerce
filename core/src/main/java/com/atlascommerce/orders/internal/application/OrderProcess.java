@@ -19,6 +19,7 @@ import com.atlascommerce.platform.AuditLog;
 import com.atlascommerce.platform.ConflictException;
 import com.atlascommerce.platform.Constraints;
 import com.atlascommerce.platform.Money;
+import com.atlascommerce.platform.UnavailableException;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
@@ -168,6 +169,8 @@ public class OrderProcess {
   private void tryToResume(UUID id) {
     try {
       resume(id);
+    } catch (UnavailableException e) {
+      log.warn("Order {} has to wait: {}", id, e.getMessage());
     } catch (RuntimeException e) {
       log.error("Could not finish order {}. It will be tried again.", id, e);
     }

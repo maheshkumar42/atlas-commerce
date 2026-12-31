@@ -24,6 +24,7 @@ atlas:
     core-url: ${CORE_URL:http://localhost:8082}
     notification-service-url: ${NOTIFICATION_SERVICE_URL:http://localhost:8081}
     payment-service-url: ${PAYMENT_SERVICE_URL:http://localhost:8083}
+    fulfillment-service-url: ${FULFILLMENT_SERVICE_URL:http://localhost:8084}
   rate-limit:
     # For each IP address.
     requests-per-minute: 300
@@ -39,6 +40,8 @@ springdoc:
         url: /docs/notification-service
       - name: Payment service
         url: /docs/payment-service
+      - name: Fulfillment service
+        url: /docs/fulfillment-service
 
 management:
   health:

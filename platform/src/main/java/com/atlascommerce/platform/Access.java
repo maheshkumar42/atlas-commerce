@@ -20,7 +20,9 @@ public final class Access {
   public static final String READ_REPORTS = "hasAuthority('reports:read')";
   public static final String MANAGE_EVENTS = "hasAuthority('events:manage')";
 
-  /** Only services have these three. */
+  /** Only services have these four. */
+  public static final String PROCESS_SHIPMENTS = "hasAuthority('shipments:process')";
+
   public static final String PROCESS_PAYMENTS = "hasAuthority('payments:process')";
 
   public static final String READ_CUSTOMERS = "hasAuthority('customers:read')";

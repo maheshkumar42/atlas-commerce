@@ -33,6 +33,7 @@ class GatewayTests {
   private static final FakeService CORE = new FakeService("core");
   private static final FakeService NOTIFICATIONS = new FakeService("notifications");
   private static final FakeService PAYMENTS = new FakeService("payments");
+  private static final FakeService FULFILLMENT = new FakeService("fulfillment");
 
   private final HttpClient http = HttpClient.newHttpClient();
 
@@ -43,6 +44,7 @@ class GatewayTests {
     properties.add("atlas.gateway.core-url", CORE::url);
     properties.add("atlas.gateway.notification-service-url", NOTIFICATIONS::url);
     properties.add("atlas.gateway.payment-service-url", PAYMENTS::url);
+    properties.add("atlas.gateway.fulfillment-service-url", FULFILLMENT::url);
   }
 
   @ParameterizedTest
@@ -58,6 +60,11 @@ class GatewayTests {
     "/api/v1/payment-reconciliations,               payments",
     "/api/v1/services/payments/events/status,       payments",
     "/api/v1/reports/payments,                      core",
+    "/api/v1/shipments?state=REQUESTED,             fulfillment",
+    "/api/v1/shipments/1/pack,                      fulfillment",
+    "/api/v1/services/fulfillment/audit-entries,    fulfillment",
+    "/api/v1/orders/1/shipment,                     core",
+    "/api/v1/reports/shipping,                      core",
   })
   void findsTheRightService(String path, String service) throws Exception {
     assertThat(get(path).body()).isEqualTo(service);
@@ -65,6 +72,7 @@ class GatewayTests {
         switch (service) {
           case "core" -> CORE;
           case "payments" -> PAYMENTS;
+          case "fulfillment" -> FULFILLMENT;
           default -> NOTIFICATIONS;
         };
     assertThat(received.lastRequest().path()).isEqualTo(path);
@@ -108,6 +116,7 @@ class GatewayTests {
         "/internal/v1/customers/1/email",
         "/internal/v1/service-tokens",
         "/internal/v1/payments/1/capture",
+        "/internal/v1/orders/1/shipment/release",
         "/.well-known/jwks.json",
         "/actuator/env",
         "/v3/api-docs/core",
@@ -116,10 +125,11 @@ class GatewayTests {
         "/",
       })
   void hidesEverythingElse(String path) throws Exception {
-    int before = CORE.count() + NOTIFICATIONS.count();
+    int before = CORE.count() + NOTIFICATIONS.count() + PAYMENTS.count() + FULFILLMENT.count();
 
     assertThat(get(path).statusCode()).isEqualTo(404);
-    assertThat(CORE.count() + NOTIFICATIONS.count()).isEqualTo(before);
+    assertThat(CORE.count() + NOTIFICATIONS.count() + PAYMENTS.count() + FULFILLMENT.count())
+        .isEqualTo(before);
   }
 
   @ParameterizedTest

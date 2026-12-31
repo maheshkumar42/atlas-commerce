@@ -28,7 +28,8 @@ import org.springframework.web.servlet.function.ServerResponse;
 class Routes {
 
   @ConfigurationProperties("atlas.gateway")
-  record Settings(URI coreUrl, URI notificationServiceUrl, URI paymentServiceUrl) {}
+  record Settings(
+      URI coreUrl, URI notificationServiceUrl, URI paymentServiceUrl, URI fulfillmentServiceUrl) {}
 
   @Bean
   RouterFunction<ServerResponse> allRoutes(Settings services) {
@@ -41,10 +42,15 @@ class Routes {
                 path("/api/v1/payments/**")
                     .or(path("/api/v1/payment-reconciliations/**"))
                     .or(path("/api/v1/services/payments/**"))))
+        .and(
+            to(
+                services.fulfillmentServiceUrl(),
+                path("/api/v1/shipments/**").or(path("/api/v1/services/fulfillment/**"))))
         .and(to(services.coreUrl(), path("/api/v1/**")))
         .and(docs("core", services.coreUrl()))
         .and(docs("notification-service", services.notificationServiceUrl()))
-        .and(docs("payment-service", services.paymentServiceUrl()));
+        .and(docs("payment-service", services.paymentServiceUrl()))
+        .and(docs("fulfillment-service", services.fulfillmentServiceUrl()));
   }
 
   private static RouterFunction<ServerResponse> to(URI service, RequestPredicate requests) {

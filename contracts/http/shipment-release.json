@@ -1,0 +1,5 @@
+{
+  "method": "POST",
+  "path": "/internal/v1/orders/{id}/shipment/release",
+  "permission": "shipments:process"
+}

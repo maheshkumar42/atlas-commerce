@@ -268,6 +268,11 @@ affect it.
 
 ## fulfillment
 
+These tables are in their own database, `fulfillment`. Only the fulfillment service can read it,
+because it has the addresses of customers. It also has its own `platform` tables. If you upgraded
+from an older version, the schema `fulfillment_moved` in the database of the core is the old copy.
+Nothing uses it.
+
 ```mermaid
 erDiagram
     SHIPMENT ||--o{ SHIPMENT_ITEM : contains

@@ -4,6 +4,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.util.concurrent.Callable;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
@@ -56,15 +57,16 @@ public final class Crashes {
   /**
    * Makes the crashes possible. Declare it as a bean.
    *
-   * @param remote the interface through which the service calls another system
+   * @param remotes the interfaces through which the service calls other systems
    */
-  public static BeanPostProcessor around(Class<?> remote) {
+  public static BeanPostProcessor around(Class<?>... remotes) {
     return new BeanPostProcessor() {
       @Override
       public Object postProcessAfterInitialization(Object bean, String name) {
-        return bean instanceof PlatformTransactionManager || remote.isInstance(bean)
-            ? withCrashes(bean)
-            : bean;
+        boolean canCrash =
+            bean instanceof PlatformTransactionManager
+                || Stream.of(remotes).anyMatch(remote -> remote.isInstance(bean));
+        return canCrash ? withCrashes(bean) : bean;
       }
     };
   }

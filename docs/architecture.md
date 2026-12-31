@@ -16,6 +16,8 @@ flowchart LR
     app -- events from the outbox --> kafka[[Kafka]]
     kafka -- events for reports --> app
     modules -- internal API --> payments[Payment service]
+    modules -- internal API --> fulfillment[Fulfillment service]
+    fulfillment -- events --> kafka
     payments --> provider[Payment provider simulator<br/>separate process]
 ```
 

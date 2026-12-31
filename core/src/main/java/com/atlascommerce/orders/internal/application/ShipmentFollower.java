@@ -1,12 +1,12 @@
 package com.atlascommerce.orders.internal.application;
 
-import com.atlascommerce.fulfillment.ShipmentEvent;
 import com.atlascommerce.orders.internal.domain.Order;
 import com.atlascommerce.orders.internal.persistence.OrderRepository;
 import com.atlascommerce.platform.EventConsumer;
 import com.atlascommerce.platform.EventInbox;
 import com.atlascommerce.platform.ReceivedEvent;
 import java.util.List;
+import java.util.UUID;
 import java.util.function.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.kafka.annotation.KafkaListener;
@@ -23,6 +23,10 @@ import tools.jackson.databind.json.JsonMapper;
 class ShipmentFollower implements EventConsumer {
 
   private static final String NAME = "orders";
+  private static final String SHIPMENTS = "atlas.shipments";
+
+  /** What we need from the events of the fulfillment service. "contracts" describes them. */
+  private record Shipment(UUID orderId) {}
 
   private final EventInbox inbox;
   private final OrderRepository orders;
@@ -34,7 +38,7 @@ class ShipmentFollower implements EventConsumer {
     this.json = json;
   }
 
-  @KafkaListener(groupId = NAME, topics = ShipmentEvent.TOPIC)
+  @KafkaListener(groupId = NAME, topics = SHIPMENTS)
   void receive(ConsumerRecord<String, String> message) {
     inbox.receive(this, message);
   }
@@ -46,25 +50,22 @@ class ShipmentFollower implements EventConsumer {
 
   @Override
   public List<String> topics() {
-    return List.of(ShipmentEvent.TOPIC);
+    return List.of(SHIPMENTS);
   }
 
   @Override
   public void handle(ReceivedEvent event) {
     switch (event.type()) {
-      case "shipment.packed.v1" -> change(event, ShipmentEvent.Packed.class, Order::packed);
-      case "shipment.shipped.v1" -> change(event, ShipmentEvent.Shipped.class, Order::shipped);
-      case "shipment.delivered.v1" ->
-          change(event, ShipmentEvent.Delivered.class, Order::delivered);
-      case "shipment.delivery-failed.v1" ->
-          change(event, ShipmentEvent.DeliveryFailed.class, Order::deliveryFailed);
+      case "shipment.packed.v1" -> change(event, Order::packed);
+      case "shipment.shipped.v1" -> change(event, Order::shipped);
+      case "shipment.delivered.v1" -> change(event, Order::delivered);
+      case "shipment.delivery-failed.v1" -> change(event, Order::deliveryFailed);
       default -> {} // Orders do not need it.
     }
   }
 
-  private void change(
-      ReceivedEvent event, Class<? extends ShipmentEvent> type, Consumer<Order> change) {
-    var orderId = json.readValue(event.payload(), type).orderId();
+  private void change(ReceivedEvent event, Consumer<Order> change) {
+    var orderId = json.readValue(event.payload(), Shipment.class).orderId();
     change.accept(orders.findAndLock(orderId).orElseThrow(() -> OrderQueries.notFound(orderId)));
   }
 }

@@ -1,6 +1,5 @@
 package com.atlascommerce.reporting.internal.application;
 
-import com.atlascommerce.fulfillment.ShipmentEvent;
 import com.atlascommerce.orders.OrderEvent;
 import com.atlascommerce.platform.EventInbox;
 import com.atlascommerce.platform.Money;
@@ -28,6 +27,7 @@ class SalesReadModel implements ReadModel {
 
   private static final String NAME = "reporting";
   private static final String PAYMENTS = "atlas.payments";
+  private static final String SHIPMENTS = "atlas.shipments";
 
   /**
    * What we need from the events of the payment service. The folder "contracts" describes them.
@@ -35,6 +35,9 @@ class SalesReadModel implements ReadModel {
    * @param amount what was taken, or what was returned with this refund
    */
   private record Payment(UUID orderId, Money amount) {}
+
+  /** What we need from the events of the fulfillment service. */
+  private record Shipment(UUID orderId) {}
 
   private final EventInbox inbox;
   private final JdbcClient jdbc;
@@ -48,7 +51,7 @@ class SalesReadModel implements ReadModel {
 
   @KafkaListener(
       groupId = NAME,
-      topics = {OrderEvent.TOPIC, PAYMENTS, ShipmentEvent.TOPIC})
+      topics = {OrderEvent.TOPIC, PAYMENTS, SHIPMENTS})
   void receive(ConsumerRecord<String, String> message) {
     inbox.receive(this, message);
   }
@@ -60,7 +63,7 @@ class SalesReadModel implements ReadModel {
 
   @Override
   public List<String> topics() {
-    return List.of(OrderEvent.TOPIC, PAYMENTS, ShipmentEvent.TOPIC);
+    return List.of(OrderEvent.TOPIC, PAYMENTS, SHIPMENTS);
   }
 
   @Override
@@ -78,15 +81,11 @@ class SalesReadModel implements ReadModel {
       case "payment.captured.v1" -> captured(read(event, Payment.class));
       case "payment.refunded.v1" -> refunded(read(event, Payment.class));
       case "shipment.shipped.v1" ->
-          reached(read(event, ShipmentEvent.Shipped.class).orderId(), "shipped_at", event.time());
+          reached(read(event, Shipment.class).orderId(), "shipped_at", event.time());
       case "shipment.delivered.v1" ->
-          reached(
-              read(event, ShipmentEvent.Delivered.class).orderId(), "delivered_at", event.time());
+          reached(read(event, Shipment.class).orderId(), "delivered_at", event.time());
       case "shipment.delivery-failed.v1" ->
-          reached(
-              read(event, ShipmentEvent.DeliveryFailed.class).orderId(),
-              "delivery_failed_at",
-              event.time());
+          reached(read(event, Shipment.class).orderId(), "delivery_failed_at", event.time());
       default -> {} // The reports do not need it.
     }
   }

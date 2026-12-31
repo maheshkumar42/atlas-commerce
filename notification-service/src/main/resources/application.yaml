@@ -36,5 +36,8 @@ atlas:
     service: notification-service
     secret: ${NOTIFICATION_SERVICE_SECRET}
     timeout: 3s
+  fulfillment-service:
+    url: ${FULFILLMENT_SERVICE_URL:http://localhost:8084}
+    timeout: 3s
   mail:
     sender: ${MAIL_SENDER:no-reply@atlas.example}

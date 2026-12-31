@@ -1,9 +1,6 @@
 package com.atlascommerce.fulfillment;
 
-import jakarta.persistence.Embeddable;
-
 /** The address on the parcel. The orders module has already checked it. */
-@Embeddable
 public record DeliveryAddress(
     String recipient,
     String line1,

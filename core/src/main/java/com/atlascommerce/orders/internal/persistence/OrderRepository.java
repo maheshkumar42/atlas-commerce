@@ -25,6 +25,8 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
 
   Optional<Order> findByIdAndCustomerId(UUID id, UUID customerId);
 
+  boolean existsByIdAndCustomerId(UUID id, UUID customerId);
+
   Page<Order> findByCustomerId(UUID customerId, Pageable pageable);
 
   Page<Order> findByState(OrderState state, Pageable pageable);

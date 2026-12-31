@@ -4,9 +4,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Sends orders to customers. Every method is safe to repeat.
+ * Sends orders to customers. Every method is safe to repeat, and must be called outside a database
+ * transaction, because it calls the fulfillment service.
  *
- * <p>Progress is published as {@link ShipmentEvent}s, because the work takes hours or days.
+ * <p>Progress arrives as events, because the work takes hours or days.
  */
 public interface Shipments {
 

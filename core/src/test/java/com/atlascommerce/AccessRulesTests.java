@@ -124,14 +124,6 @@ class AccessRulesTests {
     "POST, /managed-orders/{id}/retry,    ORDER_MANAGER",
     "GET,  /orders/{id}/shipment,         CUSTOMER",
     "GET,  /managed-orders/{id}/shipment, ORDER_MANAGER",
-    "GET,  /shipments,                    WAREHOUSE_MANAGER",
-    "GET,  /shipments/{id},               WAREHOUSE_MANAGER",
-    "POST, /shipments/{id}/pick,          WAREHOUSE_MANAGER",
-    "POST, /shipments/{id}/pack,          WAREHOUSE_MANAGER",
-    "POST, /shipments/{id}/ship,          WAREHOUSE_MANAGER",
-    "POST, /shipments/{id}/notes,         WAREHOUSE_MANAGER",
-    "POST, /shipments/{id}/deliver,       WAREHOUSE_MANAGER",
-    "POST, /shipments/{id}/fail,          WAREHOUSE_MANAGER",
   })
   void protectedEndpointsAllowOnlyTheRightRoles(String method, String path, String allowed) {
     assertThat(status(method, path, null)).as("no token").isEqualTo(401);

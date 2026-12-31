@@ -45,7 +45,8 @@ flowchart TD
 - `orders` coordinates the purchase. Inventory, payments and fulfillment do not
   know about `orders`; they only store an order ID.
 - `orders` learns about progress by listening to their events.
-- `notifications` is a service of its own. It asks `identity` for the email address and `fulfillment` for the tracking
+- `payments` and `fulfillment` are services of their own, which `orders` calls.
+- `notifications` is also a service of its own. It asks `identity` for the email address and `fulfillment` for the tracking
   number when it sends an email, so it stores neither.
 - `reporting` copies the stock numbers every 5 minutes instead of reading events.
 - `identity` supplies the authenticated user through the security layer.

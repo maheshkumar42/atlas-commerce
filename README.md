@@ -46,6 +46,10 @@ Start the others in their own terminals:
 ```
 
 ```bash
+./mvnw -pl fulfillment-service -am spring-boot:run
+```
+
+```bash
 ./mvnw -pl gateway -am spring-boot:run
 ```
 

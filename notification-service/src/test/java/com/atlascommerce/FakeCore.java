@@ -13,7 +13,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import tools.jackson.databind.JsonNode;
 
-/** Answers like the core, with the examples in the folder "contracts". */
+/**
+ * Answers like the core, with the examples in the folder "contracts". It also plays the fulfillment
+ * service, at another address.
+ */
 public class FakeCore {
 
   private static final JsonNode SIGN_IN = Contracts.http("service-token");
@@ -35,6 +38,10 @@ public class FakeCore {
 
   public String url() {
     return "http://localhost:" + server.getAddress().getPort();
+  }
+
+  public String fulfillmentUrl() {
+    return url() + "/fulfillment";
   }
 
   /** Every customer has the email from the contract, except those that are added here. */
@@ -74,7 +81,8 @@ public class FakeCore {
             exchange,
             200,
             example.replace("ana@example.com", emails.getOrDefault(id, "ana@example.com")));
-      } else if (path.equals(SHIPMENT.get("path").asString().replace("{id}", id))) {
+      } else if (path.equals(
+          "/fulfillment" + SHIPMENT.get("path").asString().replace("{id}", id))) {
         send(exchange, 200, SHIPMENT.get("answer").toString());
       } else {
         send(exchange, 404, "{}");

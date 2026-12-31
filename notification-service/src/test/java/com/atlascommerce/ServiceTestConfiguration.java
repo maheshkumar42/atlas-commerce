@@ -20,6 +20,7 @@ public class ServiceTestConfiguration {
   DynamicPropertyRegistrar serviceSettings(FakeCore core) {
     return properties -> {
       properties.add("atlas.core.url", core::url);
+      properties.add("atlas.fulfillment-service.url", core::fulfillmentUrl);
       properties.add("atlas.core.secret", () -> "test-only-secret");
     };
   }

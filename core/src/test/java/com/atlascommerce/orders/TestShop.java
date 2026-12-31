@@ -2,8 +2,8 @@ package com.atlascommerce.orders;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
+import com.atlascommerce.FakeFulfillmentService;
 import com.atlascommerce.cart.internal.application.CartService;
-import com.atlascommerce.fulfillment.ShipmentEvent;
 import com.atlascommerce.orders.internal.application.PlaceOrder;
 import com.atlascommerce.orders.internal.domain.Address;
 import com.atlascommerce.platform.EventConsumer;
@@ -47,28 +47,16 @@ public class TestShop {
         sku, new PlaceOrder(customer, UUID.randomUUID(), address, paymentToken, total));
   }
 
-  /** Passes the new events of the shipment to the orders module. */
+  /** Passes all events of the shipment to the orders module, also those that it already has. */
   public void sendShipmentEvents(UUID orderId) {
-    jdbc.sql(
-            """
-            SELECT id::text, type, payload FROM platform.outbox_event
-            WHERE topic = 'atlas.shipments' AND key = ?
-                AND id NOT IN (
-                    SELECT event_id FROM platform.processed_event WHERE consumer = 'orders')
-            ORDER BY position
-            """)
-        .param(orderId.toString())
-        .query()
-        .listOfRows()
-        .forEach(event -> {
-          var message =
-              new ConsumerRecord<>(
-                  ShipmentEvent.TOPIC, 0, 0, orderId.toString(), (String) event.get("payload"));
-          message.headers().add("ce_id", bytes(event.get("id")));
-          message.headers().add("ce_type", bytes(event.get("type")));
-          message.headers().add("ce_time", bytes("2026-12-01T10:00:00Z"));
-          inbox.receive(orders, message);
-        });
+    for (var event : FakeFulfillmentService.eventsOf(orderId)) {
+      var message =
+          new ConsumerRecord<>("atlas.shipments", 0, 0, orderId.toString(), event.content());
+      message.headers().add("ce_id", bytes(event.id()));
+      message.headers().add("ce_type", bytes(event.type()));
+      message.headers().add("ce_time", bytes("2026-12-01T10:00:00Z"));
+      inbox.receive(orders, message);
+    }
   }
 
   private static byte[] bytes(Object text) {

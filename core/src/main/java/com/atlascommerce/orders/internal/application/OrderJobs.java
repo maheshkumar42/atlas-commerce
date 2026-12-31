@@ -1,6 +1,7 @@
 package com.atlascommerce.orders.internal.application;
 
 import com.atlascommerce.orders.internal.persistence.OrderRepository;
+import com.atlascommerce.platform.UnavailableException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -44,6 +45,9 @@ class OrderJobs {
     for (UUID id : due) {
       try {
         process.resume(id);
+      } catch (UnavailableException e) {
+        log.warn("Order {} has to wait: {}", id, e.getMessage());
+        worked = false;
       } catch (RuntimeException e) {
         log.error("Could not finish order {}", id, e);
         worked = false;

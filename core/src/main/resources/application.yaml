@@ -67,5 +67,8 @@ atlas:
     # Longer than two calls to the payment provider, which a cancellation can need. After this
     # time, the result of a request is unknown, and we ask again later.
     timeout: 8s
+  fulfillment-service:
+    url: ${FULFILLMENT_SERVICE_URL:http://localhost:8084}
+    timeout: 3s
   mail:
     sender: ${MAIL_SENDER:no-reply@atlas.example}

@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
-import com.atlascommerce.TestcontainersConfiguration;
+import com.atlascommerce.FulfillmentServiceTestConfiguration;
 import com.atlascommerce.platform.AuditEntry;
 import com.atlascommerce.platform.AuditLog;
 import com.atlascommerce.platform.ConflictException;
@@ -32,7 +32,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@Import(FulfillmentServiceTestConfiguration.class)
 class ShipmentApiTests {
 
   private static final String SHIP = "{\"carrier\": \"DHL\", \"trackingNumber\": \"TRACK-1\"}";

@@ -10,6 +10,7 @@ import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -39,11 +40,16 @@ public class OrderQueries {
     return orders.findById(id).map(OrderView::of).orElseThrow(() -> notFound(id));
   }
 
+  /** Holds no database connection while the fulfillment service answers. */
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
   public ShipmentTracking getOwnShipment(UUID customerId, UUID id) {
-    getOwn(customerId, id);
+    if (!orders.existsByIdAndCustomerId(id, customerId)) {
+      throw notFound(id);
+    }
     return getShipment(id);
   }
 
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
   public ShipmentTracking getShipment(UUID id) {
     return shipments
         .find(id)

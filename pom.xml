@@ -21,6 +21,7 @@
         <module>core</module>
         <module>notification-service</module>
         <module>payment-service</module>
+        <module>fulfillment-service</module>
     </modules>
     <properties>
         <java.version>25</java.version>
