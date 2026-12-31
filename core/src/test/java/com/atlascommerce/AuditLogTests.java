@@ -56,35 +56,6 @@ class AuditLogTests {
   }
 
   @Test
-  void showsWhoChangedAPrice() throws Exception {
-    String category = read(post("/categories", "{\"name\": \"Category %s\"}".formatted(unique)));
-    String product =
-        read(
-            post(
-                "/products",
-                """
-                {"sku": "%s", "name": "Shirt", "description": "", "price": 10, "categoryId": "%s"}
-                """
-                    .formatted(unique, category)));
-    var changed =
-        mvc.put()
-            .uri("/api/v1/products/" + product + "/price")
-            .with(user(manager).authorities(new SimpleGrantedAuthority("catalog:manage")))
-            .contentType(MediaType.APPLICATION_JSON)
-            .content("{\"price\": 12.50, \"version\": 0}")
-            .exchange();
-    assertThat(changed).hasStatusOk();
-
-    var newest = audit.find(null, product, Long.MAX_VALUE).getFirst();
-
-    assertThat(newest.actor()).isEqualTo(manager);
-    assertThat(newest.details()).isEqualTo("From 10.00 to 12.50");
-    assertThat(audit.find(null, product, newest.id()))
-        .extracting("action")
-        .containsExactly("product.created");
-  }
-
-  @Test
   void aFailedChangeLeavesNoEntry() {
     transaction.executeWithoutResult(status -> {
       audit.record("test.failed", unique, "");
@@ -133,11 +104,7 @@ class AuditLogTests {
     return mvc.post()
         .uri("/api/v1" + path)
         .header("Idempotency-Key", idempotencyKey)
-        .with(
-            user(manager)
-                .authorities(
-                    new SimpleGrantedAuthority("catalog:manage"),
-                    new SimpleGrantedAuthority("stock:manage")))
+        .with(user(manager).authorities(new SimpleGrantedAuthority("stock:manage")))
         .contentType(MediaType.APPLICATION_JSON)
         .content(body)
         .exchange();

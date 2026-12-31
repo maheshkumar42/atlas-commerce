@@ -1,0 +1,36 @@
+server:
+  port: ${CATALOG_SERVICE_PORT:8085}
+
+spring:
+  application:
+    name: atlas-catalog-service
+  config:
+    import: classpath:atlas-platform.yaml
+  datasource:
+    # Its own database and user. No other service can change a price.
+    url: ${CATALOG_DB_URL:jdbc:postgresql://localhost:5432/catalog}
+    username: catalog
+    password: ${DB_PASSWORD}
+  flyway:
+    # The platform uses the versions below 100.
+    locations: classpath:db/platform,classpath:db/migration
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      connect-timeout: 500ms
+      timeout: 250ms
+  cache:
+    type: redis
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+
+atlas:
+  # Where this service has its events and audit log. Each service needs another path.
+  service-path: /api/v1/services/catalog
+  security:
+    # The public key can check access tokens, but not create them.
+    key-url: ${CORE_URL:http://localhost:8082}/.well-known/jwks.json

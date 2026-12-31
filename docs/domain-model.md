@@ -27,7 +27,6 @@ An arrow means "depends on". There are no cycles.
 flowchart TD
     cart --> catalog
     orders --> cart
-    orders --> catalog
     orders --> inventory
     orders --> payments
     orders --> fulfillment
@@ -46,6 +45,8 @@ flowchart TD
   know about `orders`; they only store an order ID.
 - `orders` learns about progress by listening to their events.
 - `payments` and `fulfillment` are services of their own, which `orders` calls.
+- `catalog` is also a service of its own. The cart asks it for prices, and an order copies them from
+  the cart.
 - `notifications` is also a service of its own. It asks `identity` for the email address and `fulfillment` for the tracking
   number when it sends an email, so it stores neither.
 - `reporting` copies the stock numbers every 5 minutes instead of reading events.

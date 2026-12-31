@@ -102,6 +102,7 @@ services:
       NOTIFICATION_SERVICE_URL: http://notification-service:8080
       PAYMENT_SERVICE_URL: http://payment-service:8080
       FULFILLMENT_SERVICE_URL: http://fulfillment-service:8080
+      CATALOG_SERVICE_URL: http://catalog-service:8080
     ports:
       - "127.0.0.1:8080:8080"
 
@@ -118,11 +119,11 @@ services:
       SPRING_PROFILES_ACTIVE: prod
       DB_URL: jdbc:postgresql://postgres:5432/atlas
       DB_USERNAME: ${DB_USERNAME}
-      REDIS_HOST: redis
       MAIL_HOST: mail
       KAFKA_SERVERS: kafka:19092
       PAYMENT_SERVICE_URL: http://payment-service:8080
       FULFILLMENT_SERVICE_URL: http://fulfillment-service:8080
+      CATALOG_SERVICE_URL: http://catalog-service:8080
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
     secrets: [DB_PASSWORD, JWT_PRIVATE_KEY, NOTIFICATION_SERVICE_SECRET]
@@ -175,6 +176,23 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: prod
       FULFILLMENT_DB_URL: jdbc:postgresql://postgres:5432/fulfillment
+      KAFKA_SERVERS: kafka:19092
+      CORE_URL: http://core:8080
+    secrets: [DB_PASSWORD]
+
+  catalog-service:
+    build:
+      context: .
+      args:
+        SERVICE: catalog-service
+    profiles: [app]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      CATALOG_DB_URL: jdbc:postgresql://postgres:5432/catalog
+      REDIS_HOST: redis
       KAFKA_SERVERS: kafka:19092
       CORE_URL: http://core:8080
     secrets: [DB_PASSWORD]

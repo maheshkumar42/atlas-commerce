@@ -29,7 +29,11 @@ class Routes {
 
   @ConfigurationProperties("atlas.gateway")
   record Settings(
-      URI coreUrl, URI notificationServiceUrl, URI paymentServiceUrl, URI fulfillmentServiceUrl) {}
+      URI coreUrl,
+      URI notificationServiceUrl,
+      URI paymentServiceUrl,
+      URI fulfillmentServiceUrl,
+      URI catalogServiceUrl) {}
 
   @Bean
   RouterFunction<ServerResponse> allRoutes(Settings services) {
@@ -46,11 +50,18 @@ class Routes {
             to(
                 services.fulfillmentServiceUrl(),
                 path("/api/v1/shipments/**").or(path("/api/v1/services/fulfillment/**"))))
+        .and(
+            to(
+                services.catalogServiceUrl(),
+                path("/api/v1/products/**")
+                    .or(path("/api/v1/categories/**"))
+                    .or(path("/api/v1/services/catalog/**"))))
         .and(to(services.coreUrl(), path("/api/v1/**")))
         .and(docs("core", services.coreUrl()))
         .and(docs("notification-service", services.notificationServiceUrl()))
         .and(docs("payment-service", services.paymentServiceUrl()))
-        .and(docs("fulfillment-service", services.fulfillmentServiceUrl()));
+        .and(docs("fulfillment-service", services.fulfillmentServiceUrl()))
+        .and(docs("catalog-service", services.catalogServiceUrl()));
   }
 
   private static RouterFunction<ServerResponse> to(URI service, RequestPredicate requests) {

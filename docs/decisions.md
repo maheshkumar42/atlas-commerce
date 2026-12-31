@@ -571,3 +571,16 @@ and link to its replacement.
   service read the old database, which would keep both tied together.
 - **Consequences:** The names of the tables must stay the same during the move. They can change
   afterwards.
+
+## ADR-048: The cart asks the catalog service for prices each time
+
+- **Status:** Accepted
+- **Context:** The cart needs names and prices, which now belong to another service. Customers pay
+  these prices.
+- **Decision:** The core asks for all products of a cart in one request, whenever it calculates the
+  cart. It keeps no copy. It first reads the saved cart, closes the transaction, and then asks.
+- **Alternatives:** Events with every change of a product, and a copy in the core. Then customers
+  could order while the catalog is down, but possibly at an old price, and every product would have
+  to be copied and kept in step. If the catalog fails too often, this is the next step.
+- **Consequences:** Without the catalog service there is no cart and no new order. Each cart takes a
+  few milliseconds longer. Only the catalog service still needs Redis for products.

@@ -1,0 +1,4 @@
+# Only for automated tests.
+atlas:
+  jobs:
+    enabled: false

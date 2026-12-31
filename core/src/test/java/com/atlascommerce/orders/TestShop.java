@@ -2,6 +2,7 @@ package com.atlascommerce.orders;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
+import com.atlascommerce.FakeCatalogService;
 import com.atlascommerce.FakeFulfillmentService;
 import com.atlascommerce.cart.internal.application.CartService;
 import com.atlascommerce.orders.internal.application.PlaceOrder;
@@ -64,15 +65,11 @@ public class TestShop {
   }
 
   private void addProduct(String sku, int unitsInStock) {
+    FakeCatalogService.sell(sku, "Shirt", "20.00");
     UUID id = UUID.randomUUID();
     jdbc.sql(
             """
-            WITH category AS (
-                INSERT INTO catalog.category VALUES (:id, :sku, 0, now(), now())),
-            product AS (
-                INSERT INTO catalog.product
-                VALUES (:id, :sku, 'Shirt', '', 20, 'USD', :id, true, 0, now(), now())),
-            warehouse AS (
+            WITH warehouse AS (
                 INSERT INTO inventory.warehouse
                 VALUES (:id, left(:sku, 20), 'Warehouse', true, 0, now(), now()))
             INSERT INTO inventory.stock_item (sku, warehouse_id, on_hand)

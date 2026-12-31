@@ -3,6 +3,7 @@ package com.atlascommerce.cart;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
+import com.atlascommerce.FakeCatalogService;
 import com.atlascommerce.TestcontainersConfiguration;
 import com.atlascommerce.cart.internal.application.CartService;
 import com.jayway.jsonpath.JsonPath;
@@ -12,6 +13,8 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -46,8 +49,8 @@ class CartApiTests {
 
   @Test
   void calculatesTheCart() {
-    setQuantity(createProduct("10.00").sku(), 2);
-    var cart = setQuantity(createProduct("5.50").sku(), 1);
+    setQuantity(createProduct("10.00"), 2);
+    var cart = setQuantity(createProduct("5.50"), 1);
 
     assertThat(cart).hasStatusOk();
     assertThat(this.<Integer>read(cart, "$.items.length()")).isEqualTo(2);
@@ -61,7 +64,7 @@ class CartApiTests {
 
   @Test
   void repeatingARequestDoesNotAddMore() {
-    String sku = createProduct("60.00").sku();
+    String sku = createProduct("60.00");
     setQuantity(sku, 2);
     setQuantity(sku, 2);
 
@@ -73,7 +76,7 @@ class CartApiTests {
 
   @Test
   void customersNeverSeeAnotherCart() {
-    setQuantity(createProduct("10.00").sku(), 1);
+    setQuantity(createProduct("10.00"), 1);
 
     var other =
         mvc.get().uri("/api/v1/cart").with(customer(UUID.randomUUID().toString())).exchange();
@@ -84,13 +87,9 @@ class CartApiTests {
   @Test
   void alwaysUsesTheCurrentPrice() {
     var product = createProduct("60.00");
-    // Puts the old price in the product cache.
-    mvc.get().uri("/api/v1/products/" + product.id()).exchange();
-    setQuantity(product.sku(), 1);
+    setQuantity(product, 1);
 
-    jdbc.sql("UPDATE catalog.product SET price_amount = 70 WHERE id = ?::uuid")
-        .param(product.id())
-        .update();
+    FakeCatalogService.sell(product, "Product", "70.00");
 
     assertThat(this.<Double>read(cart(), "$.items[0].unitPrice.amount")).isEqualTo(70.0);
   }
@@ -98,35 +97,58 @@ class CartApiTests {
   @Test
   void aProductWeNoLongerSellBlocksTheOrderButIsNotCharged() {
     var gone = createProduct("60.00");
-    setQuantity(gone.sku(), 1);
-    setQuantity(createProduct("70.00").sku(), 1);
+    setQuantity(gone, 1);
+    setQuantity(createProduct("70.00"), 1);
 
-    manage("/products/" + gone.id() + "/deactivate", "");
+    FakeCatalogService.stopSelling(gone);
 
     var cart = cart();
     assertThat(this.<Boolean>read(cart, "$.items[0].available")).isFalse();
     assertThat(this.<Double>read(cart, "$.totals.subtotal.amount")).isEqualTo(70.0);
     assertThat(this.<Boolean>read(cart, "$.canBeOrdered")).isFalse();
-    assertThat(setQuantity(gone.sku(), 2)).hasStatus(HttpStatus.NOT_FOUND);
+    assertThat(setQuantity(gone, 2)).hasStatus(HttpStatus.NOT_FOUND);
 
-    send(HttpMethod.DELETE, "/cart/items/" + gone.sku(), "");
+    send(HttpMethod.DELETE, "/cart/items/" + gone, "");
     assertThat(this.<Boolean>read(cart(), "$.canBeOrdered")).isTrue();
   }
 
   @Test
   void rejectsInvalidQuantitiesAndUnknownProducts() {
-    String sku = createProduct("10.00").sku();
+    String sku = createProduct("10.00");
 
     assertThat(setQuantity(sku, 0)).hasStatus(HttpStatus.BAD_REQUEST);
     assertThat(setQuantity(sku, 100)).hasStatus(HttpStatus.BAD_REQUEST);
     assertThat(setQuantity("UNKNOWN-SKU", 1)).hasStatus(HttpStatus.NOT_FOUND);
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"lowercase", "A,B,C", "A&sku=B", "X", "%7Bx%7D"})
+  void onlySkusReachTheCatalog(String sku) {
+    assertThat(setQuantity(sku, 1)).hasStatus(HttpStatus.BAD_REQUEST);
+  }
+
+  @Test
+  void withoutTheCatalogThereAreNoPricesButNothingIsLost() {
+    String shirt = createProduct("10.00");
+    String lamp = createProduct("20.00");
+    setQuantity(shirt, 1);
+    setQuantity(lamp, 1);
+    FakeCatalogService.setBroken(lamp, true);
+
+    assertThat(cart()).hasStatus(HttpStatus.SERVICE_UNAVAILABLE);
+    assertThat(setQuantity(lamp, 5)).hasStatus(HttpStatus.SERVICE_UNAVAILABLE);
+    // The change is saved, but the answer needs prices.
+    assertThat(setQuantity(shirt, 3)).hasStatus(HttpStatus.SERVICE_UNAVAILABLE);
+
+    FakeCatalogService.setBroken(lamp, false);
+    assertThat(this.<Double>read(cart(), "$.totals.subtotal.amount")).isEqualTo(50.0);
+  }
+
   @Test
   void appliesAPromotionOnlyWhileItIsValid() {
     String code = "SAVE-" + unique();
     String id = read(createPromotion(code, "PERCENT", "10", "100"), "$.id");
-    String sku = createProduct("60.00").sku();
+    String sku = createProduct("60.00");
     setQuantity(sku, 1);
 
     var tooSmall = applyPromotion(code.toLowerCase());
@@ -162,14 +184,14 @@ class CartApiTests {
 
   @Test
   void anOldCartIsEmptyAndGetsDeleted() {
-    String sku = createProduct("10.00").sku();
+    String sku = createProduct("10.00");
     setQuantity(sku, 1);
     makeOld();
 
     assertThat(this.<Integer>read(cart(), "$.items.length()")).isZero();
 
     // Using it again must not bring the old items back.
-    setQuantity(createProduct("20.00").sku(), 1);
+    setQuantity(createProduct("20.00"), 1);
     assertThat(this.<Integer>read(cart(), "$.items.length()")).isEqualTo(1);
 
     makeOld();
@@ -186,7 +208,7 @@ class CartApiTests {
   void tabsCannotExceedTheLimitTogether() throws Exception {
     var skus = new ArrayList<String>();
     for (int i = 0; i < 55; i++) {
-      skus.add(createProduct("1.00").sku());
+      skus.add(createProduct("1.00"));
     }
     for (String sku : skus.subList(0, 45)) {
       setQuantity(sku, 1);
@@ -212,18 +234,10 @@ class CartApiTests {
     assertThat(this.<Integer>read(cart(), "$.items.length()")).isEqualTo(50);
   }
 
-  private record TestProduct(String id, String sku) {}
-
-  private TestProduct createProduct(String price) {
-    String category =
-        read(manage("/categories", "{\"name\": \"C-%s\"}".formatted(unique())), "$.id");
+  private static String createProduct(String price) {
     String sku = "SKU-" + unique();
-    String body =
-        """
-        {"sku": "%s", "name": "Product", "description": "", "price": %s, "categoryId": "%s"}
-        """
-            .formatted(sku, price, category);
-    return new TestProduct(read(manage("/products", body), "$.id"), sku);
+    FakeCatalogService.sell(sku, "Product", price);
+    return sku;
   }
 
   private MvcTestResult createPromotion(String code, String type, String value, String minimum) {

@@ -34,7 +34,6 @@ class AtlasCommerceApplicationTests {
         jdbc.sql("SELECT schema_name FROM information_schema.schemata").query(String.class).list();
 
     assertThat(schemas)
-        .contains(
-            "identity", "catalog", "inventory", "cart", "orders", "notifications", "reporting");
+        .contains("identity", "inventory", "cart", "orders", "notifications", "reporting");
   }
 }

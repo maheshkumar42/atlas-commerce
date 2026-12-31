@@ -11,8 +11,10 @@ service=${1:-}
 case $service in
   payments) topic=atlas.payments ;;
   fulfillment) topic=atlas.shipments ;;
+  # It has no events.
+  catalog) topic= ;;
   *)
-    echo "Usage: $0 payments|fulfillment" >&2
+    echo "Usage: $0 payments|fulfillment|catalog" >&2
     exit 1
     ;;
 esac
@@ -45,9 +47,10 @@ docker compose exec -T -e SERVICE="$service" -e TOPIC="$topic" postgres bash -eu
     fi
   done
 
-  pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --data-only --inserts --on-conflict-do-nothing \
+  pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --data-only --rows-per-insert 1000 --on-conflict-do-nothing \
       --schema "$SERVICE" | new --single-transaction -o /dev/null
 
+  new -c ANALYZE
   for table in $tables; do
     before=$(old -c "SELECT count(*) FROM $SERVICE.$table")
     after=$(new -c "SELECT count(*) FROM $SERVICE.$table")

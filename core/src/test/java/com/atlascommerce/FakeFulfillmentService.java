@@ -169,7 +169,7 @@ public final class FakeFulfillmentService {
     }
   }
 
-  private static boolean isAllowed(HttpExchange exchange, String permission) throws Exception {
+  static boolean isAllowed(HttpExchange exchange, String permission) throws Exception {
     String token = exchange.getRequestHeaders().getFirst("Authorization").replace("Bearer ", "");
     var jwt = SignedJWT.parse(token);
     return jwt.verify(new RSASSAVerifier(TestTokens.KEY.toRSAPublicKey()))

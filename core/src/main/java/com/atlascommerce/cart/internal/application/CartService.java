@@ -21,12 +21,18 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
-/** Every method works on the customer's own cart, so nobody can reach another one. */
+/**
+ * Every method works on the customer's own cart, so nobody can reach another one.
+ *
+ * <p>No transaction is open while the catalog service answers. If it does not answer after a
+ * change, the change is saved anyway, and repeating it is safe.
+ */
 @Service
-@Transactional
 public class CartService implements ShoppingCarts {
 
   private static final int MAXIMUM_LINES = 50;
@@ -35,26 +41,34 @@ public class CartService implements ShoppingCarts {
   private final PromotionRepository promotions;
   private final ProductCatalog catalog;
   private final PricingRules rules;
+  private final TransactionTemplate transaction;
+  private final TransactionTemplate snapshot;
+
+  /** The saved part of a cart, without names and prices. */
+  private record SavedCart(UUID revision, List<Line> lines, Promotion promotion) {}
 
   CartService(
       CartRepository carts,
       PromotionRepository promotions,
       ProductCatalog catalog,
-      PricingRules rules) {
+      PricingRules rules,
+      PlatformTransactionManager transactions) {
     this.carts = carts;
     this.promotions = promotions;
     this.catalog = catalog;
     this.rules = rules;
+    this.transaction = new TransactionTemplate(transactions);
+    // Every query sees the same moment, so the revision always belongs to the items.
+    this.snapshot = new TransactionTemplate(transactions);
+    snapshot.setReadOnly(true);
+    snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
   }
 
-  /**
-   * Calculates the cart with the prices of this moment. The isolation level makes every query see
-   * the same moment, so the revision always belongs to the items.
-   */
+  /** Calculates the cart with the prices of this moment. */
   @Override
-  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public CartView get(UUID customerId) {
-    List<Line> lines = carts.findLines(customerId);
+    SavedCart cart = snapshot.execute(status -> load(customerId));
+    List<Line> lines = cart.lines();
     var products = catalog.find(lines.stream().map(Line::sku).collect(Collectors.toSet()));
     List<CartView.Item> items =
         lines.stream().map(line -> item(line, products.get(line.sku()))).toList();
@@ -65,17 +79,23 @@ public class CartService implements ShoppingCarts {
             .map(CartView.Item::lineTotal)
             .reduce(Money.ZERO, Money::plus);
     Instant now = Instant.now();
-    Promotion promotion =
-        carts.findPromotionId(customerId).flatMap(promotions::findById).orElse(null);
+    Promotion promotion = cart.promotion();
     Money discount = promotion == null ? Money.ZERO : promotion.discount(subtotal, now);
 
     return new CartView(
-        carts.findRevision(customerId).orElse(null),
+        cart.revision(),
         items,
         promotion == null ? null : promotion.getCode(),
         promotion == null ? null : promotion.problem(subtotal, now).orElse(null),
         rules.totals(subtotal, discount),
         !items.isEmpty() && items.stream().allMatch(CartView.Item::available));
+  }
+
+  private SavedCart load(UUID customerId) {
+    return new SavedCart(
+        carts.findRevision(customerId).orElse(null),
+        carts.findLines(customerId),
+        carts.findPromotionId(customerId).flatMap(promotions::findById).orElse(null));
   }
 
   /** Sets the quantity instead of adding to it, so repeating a request changes nothing. */
@@ -84,28 +104,35 @@ public class CartService implements ShoppingCarts {
     if (product == null || !product.active()) {
       throw new NotFoundException("We do not sell a product with SKU " + sku + ".");
     }
-    carts.open(customerId);
-    carts.setQuantity(customerId, sku, quantity);
-    if (carts.findLines(customerId).size() > MAXIMUM_LINES) {
-      throw new ConflictException(
-          "A cart can have at most " + MAXIMUM_LINES + " different products.");
-    }
-    return get(customerId);
+    return change(
+        customerId,
+        () -> {
+          carts.setQuantity(customerId, sku, quantity);
+          if (carts.findLines(customerId).size() > MAXIMUM_LINES) {
+            throw new ConflictException(
+                "A cart can have at most " + MAXIMUM_LINES + " different products.");
+          }
+        });
   }
 
   public CartView remove(UUID customerId, String sku) {
-    carts.open(customerId);
-    carts.remove(customerId, sku);
-    return get(customerId);
+    return change(customerId, () -> carts.remove(customerId, sku));
   }
 
   public CartView clear(UUID customerId) {
-    carts.open(customerId);
-    carts.clear(customerId);
+    return change(customerId, () -> carts.clear(customerId));
+  }
+
+  private CartView change(UUID customerId, Runnable change) {
+    transaction.executeWithoutResult(status -> {
+      carts.open(customerId);
+      change.run();
+    });
     return get(customerId);
   }
 
   @Override
+  @Transactional
   public void clearIfUnchanged(UUID customerId, UUID revision) {
     carts.deleteIfUnchanged(customerId, revision);
   }
@@ -116,18 +143,15 @@ public class CartService implements ShoppingCarts {
             .findByCode(code.strip().toUpperCase(Locale.ROOT))
             .filter(found -> found.isRunning(Instant.now()))
             .orElseThrow(() -> new NotFoundException("This code is not valid."));
-    carts.open(customerId);
-    carts.setPromotion(customerId, promotion.getId());
-    return get(customerId);
+    return change(customerId, () -> carts.setPromotion(customerId, promotion.getId()));
   }
 
   public CartView removePromotion(UUID customerId) {
-    carts.open(customerId);
-    carts.setPromotion(customerId, null);
-    return get(customerId);
+    return change(customerId, () -> carts.setPromotion(customerId, null));
   }
 
   @Scheduled(initialDelay = 2, fixedDelay = 60, timeUnit = TimeUnit.MINUTES)
+  @Transactional
   public void deleteExpired() {
     carts.deleteExpired();
   }

@@ -50,10 +50,6 @@ class AccessRulesTests {
 
   @ParameterizedTest
   @CsvSource({
-    "GET,  /products",
-    "GET,  /products/{id}",
-    "GET,  /categories",
-    "GET,  /categories/{id}",
     "POST, /auth/register",
     "POST, /auth/refresh",
     "POST, /auth/logout",
@@ -66,14 +62,6 @@ class AccessRulesTests {
 
   @ParameterizedTest
   @CsvSource({
-    "GET,  /products/{id}/price-history,  INVENTORY_MANAGER",
-    "POST, /products,                     INVENTORY_MANAGER",
-    "PUT,  /products/{id},                INVENTORY_MANAGER",
-    "PUT,  /products/{id}/price,          INVENTORY_MANAGER",
-    "POST, /products/{id}/activate,       INVENTORY_MANAGER",
-    "POST, /products/{id}/deactivate,     INVENTORY_MANAGER",
-    "POST, /categories,                   INVENTORY_MANAGER",
-    "PUT,  /categories/{id},              INVENTORY_MANAGER",
     "GET,  /warehouses,                   INVENTORY_MANAGER ORDER_MANAGER WAREHOUSE_MANAGER",
     "GET,  /warehouses/{id},              INVENTORY_MANAGER ORDER_MANAGER WAREHOUSE_MANAGER",
     "POST, /warehouses,                   INVENTORY_MANAGER",

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
+import com.atlascommerce.FakeCatalogService;
 import com.atlascommerce.FakePaymentService;
 import com.atlascommerce.TestcontainersConfiguration;
 import com.atlascommerce.cart.ShoppingCarts;
@@ -122,9 +123,7 @@ class OrderApiTests {
     fillCart(5, 2);
     String id = read(place(key, "49.19"), "$.id");
 
-    jdbc.sql("UPDATE catalog.product SET price_amount = 99, name = 'New' WHERE sku = ?")
-        .param(sku)
-        .update();
+    FakeCatalogService.sell(sku, "New", "99.00");
 
     var order = send(HttpMethod.GET, "/orders/" + id, "");
     assertThat(this.<Double>read(order, "$.items[0].unitPrice.amount")).isEqualTo(20.0);
@@ -209,9 +208,24 @@ class OrderApiTests {
     // A card number must never get further than this.
     assertThat(place(key, "49.19", "4242424242424242")).hasStatus(HttpStatus.BAD_REQUEST);
 
-    jdbc.sql("UPDATE catalog.product SET active = false WHERE sku = ?").param(sku).update();
+    FakeCatalogService.stopSelling(sku);
     assertThat(place(key, "49.19")).hasStatus(HttpStatus.CONFLICT);
     assertThat(orderCount()).isZero();
+  }
+
+  @Test
+  void withoutTheCatalogNobodyOrdersAtAnUnknownPrice() {
+    fillCart(5, 2);
+    FakeCatalogService.setBroken(sku, true);
+
+    assertThat(place(key, "49.19")).hasStatus(HttpStatus.SERVICE_UNAVAILABLE);
+    assertThat(orderCount()).isZero();
+
+    FakeCatalogService.setBroken(sku, false);
+    String id = read(place(key, "49.19"), "$.id");
+    FakeCatalogService.setBroken(sku, true);
+    assertThat(this.<String>read(place(key, "49.19"), "$.id")).as("already placed").isEqualTo(id);
+    assertThat(cancel(id)).as("needs no prices").hasStatusOk();
   }
 
   @Test
@@ -532,25 +546,8 @@ class OrderApiTests {
     assertThat(cartSize()).isZero();
   }
 
-  /** Creates the product on the first call. It costs 20 USD. */
   private void fillCart(int unitsInStock, int quantity) {
-    if (jdbc.sql("SELECT count(*) FROM catalog.product WHERE sku = ?")
-            .param(sku)
-            .query(Integer.class)
-            .single()
-        == 0) {
-      String category =
-          read(
-              manage(HttpMethod.POST, "/categories", "{\"name\": \"C-%s\"}".formatted(unique())),
-              "$.id");
-      manage(
-          HttpMethod.POST,
-          "/products",
-          """
-          {"sku": "%s", "name": "Shirt", "description": "", "price": 20, "categoryId": "%s"}
-          """
-              .formatted(sku, category));
-    }
+    FakeCatalogService.sell(sku, "Shirt", "20.00");
     receiveStock(unitsInStock);
     setQuantity(quantity);
   }
@@ -667,7 +664,7 @@ class OrderApiTests {
   }
 
   private MvcTestResult manage(HttpMethod method, String path, String body) {
-    var permissions = List.of("catalog:manage", "stock:manage", "orders:manage");
+    var permissions = List.of("stock:manage", "orders:manage");
     return exchange("manager", permissions, method, path, body);
   }
 

@@ -6,25 +6,26 @@
 # Without an old commit, or with an unknown one, it prints all of them.
 set -euo pipefail
 
-all='["gateway","core","notification-service","payment-service","fulfillment-service"]'
+all='["gateway","core","notification-service","payment-service","fulfillment-service","catalog-service"]'
 old=${1:-}
 if [ -z "$old" ] || ! git cat-file -e "$old^{commit}" 2>/dev/null; then
   echo "$all"
   exit
 fi
 
-gateway='' core='' notification='' payment='' fulfillment=''
+gateway='' core='' notification='' payment='' fulfillment='' catalog=''
 while IFS= read -r file; do
   case $file in
     gateway/*) gateway=1 ;;
     core/*) core=1 ;;
     payment-service/* | payment-simulator/*) payment=1 ;;
     fulfillment-service/*) fulfillment=1 ;;
+    catalog-service/*) catalog=1 ;;
     notification-service/*) notification=1 ;;
-    platform/* | test-support/* | contracts/*.json) core=1 notification=1 payment=1 fulfillment=1 ;;
+    platform/* | test-support/* | contracts/*.json) core=1 notification=1 payment=1 fulfillment=1 catalog=1 ;;
     *.md | docs/* | compose.yaml | .env.example | scripts/*) ;;
     # Something for all of them, such as pom.xml, or something new that this list does not know.
-    *) gateway=1 core=1 notification=1 payment=1 fulfillment=1 ;;
+    *) gateway=1 core=1 notification=1 payment=1 fulfillment=1 catalog=1 ;;
   esac
 done < <(git diff --name-only --no-renames "$old" HEAD)
 
@@ -34,4 +35,5 @@ names=()
 [ -n "$notification" ] && names+=('"notification-service"')
 [ -n "$payment" ] && names+=('"payment-service"')
 [ -n "$fulfillment" ] && names+=('"fulfillment-service"')
+[ -n "$catalog" ] && names+=('"catalog-service"')
 (IFS=, && echo "[${names[*]-}]")

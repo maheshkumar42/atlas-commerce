@@ -9,7 +9,8 @@ public interface ProductCatalog {
   /**
    * Finds products by SKU. Unknown SKUs are missing from the result.
    *
-   * <p>Prices come from the database, never from the cache, because customers pay them.
+   * <p>Prices are always the current ones, never from a cache, because customers pay them. Must be
+   * called outside a database transaction, because it calls the catalog service.
    */
   Map<String, CatalogProduct> find(Set<String> skus);
 }

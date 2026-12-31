@@ -17,6 +17,7 @@ flowchart LR
     kafka -- events for reports --> app
     modules -- internal API --> payments[Payment service]
     modules -- internal API --> fulfillment[Fulfillment service]
+    modules -- internal API --> catalog[Catalog service]
     fulfillment -- events --> kafka
     payments --> provider[Payment provider simulator<br/>separate process]
 ```
@@ -98,5 +99,5 @@ recovery job finds the unfinished order and continues from its saved state.
 | Payment provider unavailable | Orders wait up to 24 hours. Then they are cancelled.    |
 | Kafka unavailable            | Orders continue. Events wait in the outbox.             |
 | An event cannot be handled   | It becomes a dead letter. The next events continue.     |
-| Redis unavailable (later)    | Reads fall back to PostgreSQL.                          |
+| Redis unavailable            | Reads fall back to PostgreSQL.                          |
 | Application restarts         | Recovery jobs resume unfinished work.                   |

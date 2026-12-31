@@ -2,7 +2,7 @@ package com.atlascommerce.catalog;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.atlascommerce.TestcontainersConfiguration;
+import com.atlascommerce.CatalogServiceTestConfiguration;
 import com.jayway.jsonpath.JsonPath;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -23,7 +23,7 @@ import org.testcontainers.containers.GenericContainer;
 @SpringBootTest(properties = "spring.application.name=atlas-without-redis")
 @AutoConfigureMockMvc
 @DirtiesContext
-@Import(TestcontainersConfiguration.class)
+@Import(CatalogServiceTestConfiguration.class)
 class RedisUnavailableTests {
 
   @Autowired private MockMvcTester mvc;

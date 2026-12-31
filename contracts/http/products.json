@@ -1,0 +1,18 @@
+{
+  "method": "GET",
+  "path": "/internal/v1/products?sku={sku}",
+  "permission": "products:read",
+  "answer": {
+    "products": [
+      {
+        "sku": "SKU-1",
+        "name": "Shirt",
+        "price": {
+          "amount": 20.00,
+          "currency": "USD"
+        },
+        "active": true
+      }
+    ]
+  }
+}

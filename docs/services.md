@@ -24,6 +24,10 @@ flowchart LR
     core -- internal API --> fulfillment
     notification -- internal API --> fulfillment
     fulfillment --> fulfillmentdb[(fulfillment)]
+    gateway --> catalog[Catalog service]
+    core -- internal API --> catalog
+    catalog --> catalogdb[(catalog)]
+    catalog --> redis[(Redis cache)]
     fulfillment -- events --> kafka
     notification --> mail[Mail server]
 ```
@@ -35,6 +39,7 @@ flowchart LR
 | Notification service | `notification-service` | 8081 |
 | Payment service | `payment-service` | 8083 |
 | Fulfillment service | `fulfillment-service` | 8084 |
+| Catalog service | `catalog-service` | 8085 |
 | Technical code of every service | `platform` | |
 | What they send to each other | `contracts` | |
 | Helpers for tests | `test-support` | |
@@ -46,7 +51,7 @@ flowchart LR
 | 1, done | notifications | Waits for a slow mail server. Nobody depends on it | Needs two answers from the core |
 | 2, done | payments | Card payments need stricter rules and fewer people with access | Orders wait for its answer |
 | 3, done | fulfillment | Warehouses work at other times than the shop | Orders request and cancel shipments |
-| 4 | catalog | Read far more often than everything else, so it needs more servers | The cart and orders need prices |
+| 4, done | catalog | Read far more often than everything else, so it needs more servers | The cart needs prices |
 | 5 | inventory | Must stay fast during big sales | Every order needs it at once |
 | 6 | identity | Everything trusts it, so it should change rarely | Every service needs its key |
 | | orders, cart | Stay together as the order service | |
@@ -119,6 +124,9 @@ every request has its effect only once.
 The same is true for the fulfillment service. An order that is being cancelled gives nothing back
 until the service has confirmed that the parcel stays.
 
+Prices are never guessed either. Without the catalog service, a cart has no total, and nobody can
+order. That is better than an old price or an empty cart.
+
 ## Moving a module out of the core
 
 `scripts/move-service.sh` copies the tables of a module into the database of its new service. It
@@ -130,9 +138,10 @@ compares the numbers and renames the old tables. The new core does not start bef
 | What | Effect |
 |---|---|
 | Gateway | Clients reach nothing. Work that has started continues |
-| Redis | The gateway stops limiting requests, and the core reads from its database |
+| Redis | The gateway stops limiting requests, and the catalog service reads from its database |
 | Notification service | Orders continue. Emails go out when it is back |
 | Payment service | Customers can still order. The orders wait, and a job finishes them when it is back |
 | Fulfillment service | Customers can still order, but they cannot see where a parcel is. Parcels are requested, released or cancelled when it is back |
-| Core | Clients get a 503. Emails wait. The notification service tries again after a minute |
+| Catalog service | Nobody can see products, use the cart or place an order. Existing orders continue, and can be cancelled |
+| Core | Products can still be seen. Everything else gets a 503. Emails wait. The notification service tries again after a minute |
 | Core, for the check of tokens | The notification service still accepts tokens for some minutes, because it remembers the public key |

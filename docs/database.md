@@ -4,6 +4,10 @@ Each module owns one schema. Foreign keys never cross schemas.
 
 ## catalog
 
+These tables are in their own database, `catalog`. Only the catalog service can read it. It also
+has its own `platform` tables. If you upgraded from an older version, the schema `catalog_moved` in
+the database of the core is the old copy. Nothing uses it.
+
 ```mermaid
 erDiagram
     CATEGORY ||--o{ PRODUCT : contains

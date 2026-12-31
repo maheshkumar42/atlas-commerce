@@ -3,7 +3,7 @@
 ## Product search, December 2026
 
 **Setup:** PostgreSQL 18 in Docker on a development Mac, with the 200,000
-products from `scripts/sample-products.sql`. Times come from
+products from `scripts/sample-products.sql`, which belongs into the database `catalog`. Times come from
 `EXPLAIN ANALYZE` with the data already in memory. They compare designs and do
 not predict production speed.
 
@@ -30,6 +30,18 @@ processes. Under load, that would limit how many customers can search at once.
 | Newest products | 18 ms | 21 ms |
 | Search for a common word | 26 ms | 28 ms |
 | Deepest allowed page | 29 ms | 34 ms |
+
+## The cart, before and after the catalog became a service
+
+December 2026, a cart with 9 products, 100 requests at a time, all containers on one Mac. The core
+now asks another service for the prices.
+
+| Request | Before | After |
+|---|---|---|
+| Cart with products | 7 ms | 14 ms |
+| Empty cart, which needs no prices | 6 ms | 6 ms |
+
+Just after a start, both are several times slower, until Java has compiled the code.
 
 ## Known limits
 

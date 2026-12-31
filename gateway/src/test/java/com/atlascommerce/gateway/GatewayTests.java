@@ -10,6 +10,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -34,6 +35,7 @@ class GatewayTests {
   private static final FakeService NOTIFICATIONS = new FakeService("notifications");
   private static final FakeService PAYMENTS = new FakeService("payments");
   private static final FakeService FULFILLMENT = new FakeService("fulfillment");
+  private static final FakeService CATALOG = new FakeService("catalog");
 
   private final HttpClient http = HttpClient.newHttpClient();
 
@@ -45,6 +47,7 @@ class GatewayTests {
     properties.add("atlas.gateway.notification-service-url", NOTIFICATIONS::url);
     properties.add("atlas.gateway.payment-service-url", PAYMENTS::url);
     properties.add("atlas.gateway.fulfillment-service-url", FULFILLMENT::url);
+    properties.add("atlas.gateway.catalog-service-url", CATALOG::url);
   }
 
   @ParameterizedTest
@@ -65,6 +68,11 @@ class GatewayTests {
     "/api/v1/services/fulfillment/audit-entries,    fulfillment",
     "/api/v1/orders/1/shipment,                     core",
     "/api/v1/reports/shipping,                      core",
+    "/api/v1/products?q=shirt&sort=NAME,            catalog",
+    "/api/v1/products/1/price,                      catalog",
+    "/api/v1/categories,                            catalog",
+    "/api/v1/services/catalog/audit-entries,        catalog",
+    "/api/v1/promotions,                            core",
   })
   void findsTheRightService(String path, String service) throws Exception {
     assertThat(get(path).body()).isEqualTo(service);
@@ -73,6 +81,7 @@ class GatewayTests {
           case "core" -> CORE;
           case "payments" -> PAYMENTS;
           case "fulfillment" -> FULFILLMENT;
+          case "catalog" -> CATALOG;
           default -> NOTIFICATIONS;
         };
     assertThat(received.lastRequest().path()).isEqualTo(path);
@@ -117,6 +126,7 @@ class GatewayTests {
         "/internal/v1/service-tokens",
         "/internal/v1/payments/1/capture",
         "/internal/v1/orders/1/shipment/release",
+        "/internal/v1/products?sku=SKU-1",
         "/.well-known/jwks.json",
         "/actuator/env",
         "/v3/api-docs/core",
@@ -125,11 +135,16 @@ class GatewayTests {
         "/",
       })
   void hidesEverythingElse(String path) throws Exception {
-    int before = CORE.count() + NOTIFICATIONS.count() + PAYMENTS.count() + FULFILLMENT.count();
+    int before = requests();
 
     assertThat(get(path).statusCode()).isEqualTo(404);
-    assertThat(CORE.count() + NOTIFICATIONS.count() + PAYMENTS.count() + FULFILLMENT.count())
-        .isEqualTo(before);
+    assertThat(requests()).isEqualTo(before);
+  }
+
+  private static int requests() {
+    return Stream.of(CORE, NOTIFICATIONS, PAYMENTS, FULFILLMENT, CATALOG)
+        .mapToInt(FakeService::count)
+        .sum();
   }
 
   @ParameterizedTest

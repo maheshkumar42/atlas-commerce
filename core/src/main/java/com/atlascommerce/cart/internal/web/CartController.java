@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.security.Principal;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -30,6 +31,9 @@ class CartController {
 
   record PromotionRequest(@NotBlank @Size(max = 30) String code) {}
 
+  /** The catalog service checks it too, but nothing else should ever get that far. */
+  private static final String SKU = "[A-Z0-9][A-Z0-9-]{2,39}";
+
   private final CartService carts;
 
   CartController(CartService carts) {
@@ -43,7 +47,9 @@ class CartController {
 
   @PutMapping("/items/{sku}")
   CartView setQuantity(
-      @PathVariable String sku, @Valid @RequestBody QuantityRequest request, Principal customer) {
+      @PathVariable @Pattern(regexp = SKU) String sku,
+      @Valid @RequestBody QuantityRequest request,
+      Principal customer) {
     return carts.setQuantity(CurrentUser.id(customer), sku, request.quantity());
   }
 

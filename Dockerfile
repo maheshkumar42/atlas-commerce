@@ -11,6 +11,7 @@ COPY core core
 COPY notification-service notification-service
 COPY payment-service payment-service
 COPY fulfillment-service fulfillment-service
+COPY catalog-service catalog-service
 RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -q -pl "$SERVICE" -am package -DskipTests \
     && java -Djarmode=tools -jar "$SERVICE"/target/atlas-*.jar extract --layers --destination extracted --application-filename app.jar
 

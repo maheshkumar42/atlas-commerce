@@ -3,7 +3,7 @@ package com.atlascommerce.catalog;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
-import com.atlascommerce.TestcontainersConfiguration;
+import com.atlascommerce.CatalogServiceTestConfiguration;
 import com.jayway.jsonpath.JsonPath;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -22,7 +22,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 @WithMockUser(authorities = "catalog:manage")
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@Import(CatalogServiceTestConfiguration.class)
 class CatalogApiTests {
 
   @Autowired private MockMvcTester mvc;

@@ -10,13 +10,6 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/atlas}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
-  data:
-    redis:
-      host: ${REDIS_HOST:localhost}
-      connect-timeout: 500ms
-      timeout: 250ms
-  cache:
-    type: redis
   mail:
     host: ${MAIL_HOST:localhost}
     port: ${MAIL_PORT:1025}
@@ -62,6 +55,10 @@ atlas:
     # An order that is not confirmed after this time is cancelled, for example because the
     # payment provider did not answer.
     finish-within: 24h
+  catalog-service:
+    url: ${CATALOG_SERVICE_URL:http://localhost:8085}
+    # Customers wait for it whenever they look at their cart.
+    timeout: 2s
   payment-service:
     url: ${PAYMENT_SERVICE_URL:http://localhost:8083}
     # Longer than two calls to the payment provider, which a cancellation can need. After this
