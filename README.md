@@ -11,8 +11,9 @@ payments publish events to Kafka, and the reports are built from them. Warehouse
 pick, pack and ship orders. Customers follow their parcels and get an email about every
 important step.
 
-Atlas started as one application, and becomes a set of [services](docs/services.md) step by step.
-The first ones send the emails and handle the payments.
+Atlas started as one application, and became a set of [services](docs/services.md) step by step:
+identity, catalog, inventory, payments, fulfillment and notifications. What stayed in the core are
+the cart, the orders and the reports.
 
 ## Technology
 

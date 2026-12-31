@@ -113,7 +113,7 @@ Every ledger entry has either an `operation_id` (a manual change) or a
 These tables are in their own database, `identity`. Only the identity service can read it. It also
 has its own `platform` tables. If you upgraded from an older version, the schema `identity_moved` in
 the database of the core is the old copy. Nothing uses it, but it contains password hashes, so
-delete it when you no longer need it.
+delete it soon, as described in [services](services.md).
 
 ```mermaid
 erDiagram

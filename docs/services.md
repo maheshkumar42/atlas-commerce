@@ -156,6 +156,13 @@ copies everything in one transaction, and compares the numbers before the new se
 Then it renames the old tables. The new core does not start before that. If the script stops in
 between, run it again: it never copies the same data twice.
 
+The old tables stay as a copy, in schemas such as `payments_moved`. When everything works,
+`scripts/delete-old-copies.sh` checks that the new services have every row, and shows what it would
+delete. With `--delete`, it deletes the copies for good.
+
+These scripts and the checks in the migrations stay in the repository, because version 0.3.0 still
+has everything in one database, and needs them to upgrade.
+
 ## If something is down
 
 | What | Effect |
