@@ -12,8 +12,10 @@ spring:
     username: catalog
     password: ${DB_PASSWORD}
   flyway:
-    # The platform uses the versions below 100.
+    # The platform uses the versions below 100. So its new migrations come after higher versions that
+    # the database already has, which Flyway refuses without "out-of-order".
     locations: classpath:db/platform,classpath:db/migration
+    out-of-order: true
   data:
     redis:
       host: ${REDIS_HOST:localhost}
