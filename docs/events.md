@@ -107,6 +107,7 @@ The value is JSON. The headers follow [CloudEvents](https://cloudevents.io):
 | `ce_time` | When it happened |
 | `ce_source`, `ce_specversion` | Always `/atlas-commerce` and `1.0` |
 | `ce_correlationid` | Finds the logs of the request that caused it. It can be missing |
+| `traceparent` | Continues the [trace](observability.md) of that request. It can be missing |
 
 ## Changing an event
 

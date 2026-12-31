@@ -20,6 +20,7 @@ import com.atlascommerce.payments.Payments;
 import com.atlascommerce.platform.AuditLog;
 import com.atlascommerce.platform.Money;
 import com.jayway.jsonpath.JsonPath;
+import io.micrometer.observation.ObservationRegistry;
 import java.io.UnsupportedEncodingException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -584,7 +585,17 @@ class OrderApiTests {
   /** Creates a process with some parts replaced, to control what happens in between. */
   private OrderProcess process(StockReservations stock, Payments payments) {
     return new OrderProcess(
-        orders, queries, carts, stock, payments, shipments, events, audit, transaction, settings);
+        orders,
+        queries,
+        carts,
+        stock,
+        payments,
+        shipments,
+        events,
+        audit,
+        transaction,
+        settings,
+        ObservationRegistry.NOOP);
   }
 
   private PlaceOrder placeOrder() {

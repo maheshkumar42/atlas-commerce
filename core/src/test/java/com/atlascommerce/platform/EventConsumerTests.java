@@ -332,7 +332,7 @@ class EventConsumerTests {
   }
 
   private void send(UUID id, String type) throws Exception {
-    var event = new OutboxEvent(0, id, TOPIC, "key", type, "{}", "request-1", Instant.now());
+    var event = new OutboxEvent(0, id, TOPIC, "key", type, "{}", "request-1", null, Instant.now());
     var message = event.toRecord();
     // Always the same partition, so that the events arrive in this order.
     kafka.send(new ProducerRecord<>(TOPIC, 0, "key", message.value(), message.headers())).get();

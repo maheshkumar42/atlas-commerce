@@ -136,7 +136,8 @@ class EventRelay {
   private List<OutboxEvent> findUnsent() {
     return jdbc.sql(
             """
-            SELECT position, id, topic, key, type, payload, correlation_id, occurred_at
+            SELECT position, id, topic, key, type, payload, correlation_id, trace_parent,
+                   occurred_at
             FROM platform.outbox_event
             WHERE sent_at IS NULL
             ORDER BY position

@@ -75,3 +75,5 @@ the other services. A database trigger rejects edits and deletes.
 - The gateway counts requests, but the services do not. In production, only the gateway may be
   reachable from outside.
 - The audit log grows forever. Old entries are not archived yet.
+- Grafana has no login, because only your own computer can reach it. In production, it needs one
+  (Phase 15).

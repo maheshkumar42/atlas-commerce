@@ -47,9 +47,11 @@ class InventoryClient implements StockReservations, StockLevels {
   InventoryClient(
       @Value("${atlas.inventory-service.url}") URI url,
       @Value("${atlas.inventory-service.timeout}") Duration timeout,
+      ServiceClients clients,
       ServiceTokens tokens) {
     this.http =
-        ServiceClients.builder(url, timeout)
+        clients
+            .builder(url, timeout)
             .requestInterceptor(tokens.signIn("stock:reserve", "stock:copy"))
             .build();
   }

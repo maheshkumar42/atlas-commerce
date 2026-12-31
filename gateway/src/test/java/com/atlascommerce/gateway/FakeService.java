@@ -4,6 +4,7 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 
@@ -15,6 +16,7 @@ class FakeService {
   private final String name;
   private final HttpServer server;
   private final List<Request> requests = new CopyOnWriteArrayList<>();
+  private volatile Map<String, List<String>> lastHeaders = Map.of();
 
   FakeService(String name) {
     this.name = name;
@@ -28,6 +30,7 @@ class FakeService {
         "/",
         exchange -> {
           var headers = exchange.getRequestHeaders();
+          lastHeaders = headers;
           requests.add(
               new Request(
                   exchange.getRequestMethod(),
@@ -56,6 +59,15 @@ class FakeService {
 
   Request lastRequest() {
     return requests.getLast();
+  }
+
+  /** Returns null if the last request did not have the header. */
+  String lastHeader(String name) {
+    return lastHeaders.entrySet().stream()
+        .filter(header -> header.getKey().equalsIgnoreCase(name))
+        .map(header -> header.getValue().getFirst())
+        .findFirst()
+        .orElse(null);
   }
 
   int count() {

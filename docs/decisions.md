@@ -633,3 +633,16 @@ and link to its replacement.
   every request would be slower and would need it.
 - **Consequences:** A key that was taken back during an outage still works for up to an hour. After
   4 minutes without the identity service, calls between services can start to fail, and orders wait.
+
+## ADR-053: Traces with OpenTelemetry, also through the outbox
+
+- **Status:** Accepted
+- **Context:** One order now passes through seven services. Logs show what each of them did, but not
+  the order of the steps, or which one was slow.
+- **Decision:** Every service records traces with OpenTelemetry and sends them to Tempo. An event is
+  sent by a job, long after its request. So the outbox saves the trace together with the event.
+- **Alternatives:** The Java agent of OpenTelemetry needs no code, but it cannot see that a row in
+  the outbox belongs to a request, and it records every SQL statement. Only correlation IDs: they
+  find the logs, but show no times.
+- **Consequences:** One more column in the outbox. Recording every request is fine for development.
+  With many customers, `TRACING_SAMPLE` must be much lower, and then some requests have no trace.

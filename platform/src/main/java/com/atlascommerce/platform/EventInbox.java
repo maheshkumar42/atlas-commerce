@@ -1,5 +1,6 @@
 package com.atlascommerce.platform;
 
+import io.micrometer.observation.ObservationRegistry;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.MDC;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -12,21 +13,35 @@ public class EventInbox {
 
   private final JdbcClient jdbc;
   private final TransactionTemplate transaction;
+  private final ObservationRegistry observations;
 
-  EventInbox(JdbcClient jdbc, TransactionTemplate transaction) {
+  EventInbox(JdbcClient jdbc, TransactionTemplate transaction, ObservationRegistry observations) {
     this.jdbc = jdbc;
     this.transaction = transaction;
+    this.observations = observations;
   }
 
   /** Handles a message from Kafka. If it fails, {@link EventErrorHandling} decides what to do. */
   public void receive(EventConsumer consumer, ConsumerRecord<String, String> message) {
     String correlationId = ReceivedEvent.header(message, ReceivedEvent.CORRELATION_ID_HEADER);
     try (var ignored = MDC.putCloseable(CorrelationIdFilter.MDC_KEY, correlationId)) {
+      describeInTrace(message, correlationId);
       var event = ReceivedEvent.from(message);
       transaction.executeWithoutResult(status -> {
         waitForReplay(consumer);
         handleOnce(consumer, event);
       });
+    }
+  }
+
+  /** The key of our events is the order, so this finds everything that happened to it. */
+  private void describeInTrace(ConsumerRecord<String, String> message, String correlationId) {
+    var step = observations.getCurrentObservation();
+    if (step != null) {
+      step.highCardinalityKeyValue("event.key", String.valueOf(message.key()));
+      step.highCardinalityKeyValue(
+          "event.type", String.valueOf(ReceivedEvent.header(message, "ce_type")));
+      step.highCardinalityKeyValue(CorrelationIdInTraces.ATTRIBUTE, String.valueOf(correlationId));
     }
   }
 

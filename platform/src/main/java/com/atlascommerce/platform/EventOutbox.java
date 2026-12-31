@@ -17,10 +17,12 @@ public class EventOutbox {
 
   private final JdbcClient jdbc;
   private final JsonMapper json;
+  private final TraceParent trace;
 
-  EventOutbox(JdbcClient jdbc, JsonMapper json) {
+  EventOutbox(JdbcClient jdbc, JsonMapper json, TraceParent trace) {
     this.jdbc = jdbc;
     this.json = json;
+    this.trace = trace;
   }
 
   /** Kafka keeps the events forever, so that consumers can read all of them again. */
@@ -41,8 +43,9 @@ public class EventOutbox {
   public void publish(DomainEvent event) {
     jdbc.sql(
             """
-            INSERT INTO platform.outbox_event (id, topic, key, type, payload, correlation_id)
-            VALUES (:id, :topic, :key, :type, :payload, :correlationId)
+            INSERT INTO platform.outbox_event (id, topic, key, type, payload, correlation_id,
+                trace_parent)
+            VALUES (:id, :topic, :key, :type, :payload, :correlationId, :traceParent)
             """)
         .param("id", UUID.randomUUID())
         .param("topic", event.topic())
@@ -50,6 +53,7 @@ public class EventOutbox {
         .param("type", event.type())
         .param("payload", json.writeValueAsString(event))
         .param("correlationId", MDC.get(CorrelationIdFilter.MDC_KEY))
+        .param("traceParent", trace.current())
         .update();
   }
 }

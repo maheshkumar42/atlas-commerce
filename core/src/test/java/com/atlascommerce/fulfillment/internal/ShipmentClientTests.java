@@ -7,8 +7,10 @@ import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import com.atlascommerce.fulfillment.DeliveryAddress;
 import com.atlascommerce.fulfillment.ShipmentItem;
 import com.atlascommerce.fulfillment.ShipmentRequest;
+import com.atlascommerce.platform.ServiceClients;
 import com.atlascommerce.platform.UnavailableException;
 import com.sun.net.httpserver.HttpServer;
+import io.micrometer.observation.ObservationRegistry;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -58,6 +60,7 @@ class ShipmentClientTests {
         new ShipmentClient(
             url,
             Duration.ofMillis(500),
+            new ServiceClients(ObservationRegistry.NOOP),
             permissions -> (request, body, execution) -> execution.execute(request, body));
   }
 

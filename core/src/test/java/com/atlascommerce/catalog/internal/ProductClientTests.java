@@ -7,8 +7,10 @@ import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import com.atlascommerce.Contracts;
 import com.atlascommerce.catalog.CatalogProduct;
 import com.atlascommerce.platform.Money;
+import com.atlascommerce.platform.ServiceClients;
 import com.atlascommerce.platform.UnavailableException;
 import com.sun.net.httpserver.HttpServer;
+import io.micrometer.observation.ObservationRegistry;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.InetSocketAddress;
@@ -60,6 +62,7 @@ class ProductClientTests {
         new ProductClient(
             url,
             Duration.ofMillis(500),
+            new ServiceClients(ObservationRegistry.NOOP),
             permissions -> (request, body, execution) -> execution.execute(request, body));
   }
 

@@ -20,6 +20,8 @@ import com.atlascommerce.platform.ConflictException;
 import com.atlascommerce.platform.Constraints;
 import com.atlascommerce.platform.Money;
 import com.atlascommerce.platform.UnavailableException;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
@@ -54,6 +56,7 @@ public class OrderProcess {
   private final AuditLog audit;
   private final TransactionTemplate transaction;
   private final OrderSettings settings;
+  private final ObservationRegistry observations;
 
   OrderProcess(
       OrderRepository orders,
@@ -65,7 +68,8 @@ public class OrderProcess {
       OrderEvents events,
       AuditLog audit,
       TransactionTemplate transaction,
-      OrderSettings settings) {
+      OrderSettings settings,
+      ObservationRegistry observations) {
     this.orders = orders;
     this.queries = queries;
     this.carts = carts;
@@ -76,6 +80,7 @@ public class OrderProcess {
     this.audit = audit;
     this.transaction = transaction;
     this.settings = settings;
+    this.observations = observations;
   }
 
   /** Orders the customer's cart. Repeating the request returns the same order. */
@@ -119,12 +124,17 @@ public class OrderProcess {
 
   /** Continues an unfinished order from its saved state, as far as possible. */
   void resume(UUID id) {
-    try {
-      continueFrom(planAttempt(id), id);
-    } catch (RuntimeException e) {
-      saveProblem(id, e);
-      throw e;
-    }
+    // In a trace, this finds an order also when a job continues it much later.
+    Observation.createNotStarted("order.continue", observations)
+        .highCardinalityKeyValue("order.id", id.toString())
+        .observe(() -> {
+          try {
+            continueFrom(planAttempt(id), id);
+          } catch (RuntimeException e) {
+            saveProblem(id, e);
+            throw e;
+          }
+        });
   }
 
   private OrderState planAttempt(UUID id) {

@@ -6,7 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 import com.atlascommerce.payments.PaymentStatus;
 import com.atlascommerce.platform.Money;
+import com.atlascommerce.platform.ServiceClients;
 import com.sun.net.httpserver.HttpServer;
+import io.micrometer.observation.ObservationRegistry;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.InetSocketAddress;
@@ -58,6 +60,7 @@ class PaymentClientTests {
         new PaymentClient(
             url,
             Duration.ofMillis(500),
+            new ServiceClients(ObservationRegistry.NOOP),
             permissions -> (request, body, execution) -> execution.execute(request, body));
   }
 

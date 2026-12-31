@@ -42,9 +42,11 @@ class ShipmentClient implements Shipments {
   ShipmentClient(
       @Value("${atlas.fulfillment-service.url}") URI url,
       @Value("${atlas.fulfillment-service.timeout}") Duration timeout,
+      ServiceClients clients,
       ServiceTokens tokens) {
     this.http =
-        ServiceClients.builder(url, timeout)
+        clients
+            .builder(url, timeout)
             .requestInterceptor(tokens.signIn("shipments:process", "shipments:track"))
             .build();
   }

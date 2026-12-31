@@ -37,11 +37,10 @@ class ProductClient implements ProductCatalog {
   ProductClient(
       @Value("${atlas.catalog-service.url}") URI url,
       @Value("${atlas.catalog-service.timeout}") Duration timeout,
+      ServiceClients clients,
       ServiceTokens tokens) {
     this.http =
-        ServiceClients.builder(url, timeout)
-            .requestInterceptor(tokens.signIn("products:read"))
-            .build();
+        clients.builder(url, timeout).requestInterceptor(tokens.signIn("products:read")).build();
   }
 
   @Override

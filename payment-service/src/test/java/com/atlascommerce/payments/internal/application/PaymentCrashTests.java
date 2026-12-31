@@ -108,7 +108,12 @@ class PaymentCrashTests {
       payments.refundRest(order, "Test");
       // The first answer gets lost, so the job has to ask twice.
       for (int i = 0; i < 2; i++) {
-        jdbc.sql("UPDATE payments.refund SET next_attempt_at = now() WHERE state = 'PENDING'")
+        // Clearly in the past, because the clock of the database can be a little ahead of ours.
+        jdbc.sql(
+                """
+                UPDATE payments.refund SET next_attempt_at = now() - interval '1 minute'
+                WHERE state = 'PENDING'
+                """)
             .update();
         jobs.finishRefunds();
       }

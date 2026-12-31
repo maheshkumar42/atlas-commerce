@@ -14,8 +14,8 @@ import org.springframework.context.annotation.Configuration;
 class ServiceTokensConfiguration {
 
   @Bean
-  ServiceTokens serviceTokens(IdentitySettings settings) {
-    var identity = ServiceClients.builder(settings.url(), settings.timeout()).build();
+  ServiceTokens serviceTokens(IdentitySettings settings, ServiceClients clients) {
+    var identity = clients.builder(settings.url(), settings.timeout()).build();
     return permissions ->
         new ServiceSignIn(identity, settings, Set.of(permissions), InstantSource.system());
   }

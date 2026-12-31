@@ -1,3 +1,8 @@
+# Every service sends its traces to Tempo, if TRACING_ENABLED is true in .env.
+x-tracing: &tracing
+  TRACING_ENABLED: ${TRACING_ENABLED:-false}
+  TRACING_URL: http://tempo:4318/v1/traces
+
 services:
   postgres:
     image: postgres:18
@@ -85,6 +90,35 @@ services:
       timeout: 3s
       retries: 15
 
+  # Stores traces. Start it and Grafana with: docker compose --profile monitoring up -d
+  tempo:
+    image: grafana/tempo:3.1.2
+    profiles: [monitoring]
+    command: -config.file=/etc/tempo.yaml
+    mem_limit: 512m
+    ports:
+      - "127.0.0.1:4318:4318"
+    volumes:
+      - ./monitoring/tempo.yaml:/etc/tempo.yaml:ro
+      - tempo-data:/var/tempo
+
+  # Shows the traces at http://localhost:3000. Without a login, so only your computer can reach it.
+  grafana:
+    image: grafana/grafana:13.4.1
+    profiles: [monitoring]
+    mem_limit: 512m
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Editor
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./monitoring/grafana/datasources:/etc/grafana/provisioning/datasources:ro
+
   # The parts of Atlas. Each can be built and replaced alone. Inside its container, each one
   # listens on port 8080, and the others find it by its name here.
   #
@@ -96,6 +130,7 @@ services:
         SERVICE: gateway
     profiles: [app]
     environment:
+      <<: *tracing
       SPRING_PROFILES_ACTIVE: prod
       REDIS_HOST: redis
       CORE_URL: http://core:8080
@@ -118,6 +153,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
+      <<: *tracing
       SPRING_PROFILES_ACTIVE: prod
       DB_URL: jdbc:postgresql://postgres:5432/atlas
       DB_USERNAME: ${DB_USERNAME}
@@ -140,6 +176,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
+      <<: *tracing
       SPRING_PROFILES_ACTIVE: prod
       NOTIFICATION_DB_URL: jdbc:postgresql://postgres:5432/notifications
       MAIL_HOST: mail
@@ -158,6 +195,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
+      <<: *tracing
       SPRING_PROFILES_ACTIVE: prod
       PAYMENT_DB_URL: jdbc:postgresql://postgres:5432/payments
       KAFKA_SERVERS: kafka:19092
@@ -175,6 +213,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
+      <<: *tracing
       SPRING_PROFILES_ACTIVE: prod
       FULFILLMENT_DB_URL: jdbc:postgresql://postgres:5432/fulfillment
       KAFKA_SERVERS: kafka:19092
@@ -191,6 +230,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
+      <<: *tracing
       SPRING_PROFILES_ACTIVE: prod
       CATALOG_DB_URL: jdbc:postgresql://postgres:5432/catalog
       REDIS_HOST: redis
@@ -208,6 +248,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
+      <<: *tracing
       SPRING_PROFILES_ACTIVE: prod
       INVENTORY_DB_URL: jdbc:postgresql://postgres:5432/inventory
       KAFKA_SERVERS: kafka:19092
@@ -225,6 +266,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
+      <<: *tracing
       SPRING_PROFILES_ACTIVE: prod
       IDENTITY_DB_URL: jdbc:postgresql://postgres:5432/identity
       MAIL_HOST: mail
@@ -247,3 +289,4 @@ secrets:
 volumes:
   kafka-data:
   postgres-data:
+  tempo-data:

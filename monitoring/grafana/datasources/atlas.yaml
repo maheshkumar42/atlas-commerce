@@ -1,0 +1,11 @@
+apiVersion: 1
+datasources:
+  - name: Traces
+    uid: traces
+    type: tempo
+    url: http://tempo:3200
+    isDefault: true
+    jsonData:
+      # Draws which service called which one.
+      nodeGraph:
+        enabled: true

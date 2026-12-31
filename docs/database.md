@@ -157,7 +157,8 @@ have none.
 
 `audit_entry` records who did what. Like the stock ledger, it is append-only.
 
-`outbox_event` keeps events until Kafka has them, and a week longer. `job_lease` says
+`outbox_event` keeps events until Kafka has them, and a week longer. Its `trace_parent` connects an
+event with the request that caused it. `job_lease` says
 which server may do a job, and until when.
 
 `processed_event` remembers which events each consumer has handled. `dead_letter` keeps

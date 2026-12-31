@@ -46,11 +46,10 @@ class PaymentClient implements Payments {
   PaymentClient(
       @Value("${atlas.payment-service.url}") URI url,
       @Value("${atlas.payment-service.timeout}") Duration timeout,
+      ServiceClients clients,
       ServiceTokens tokens) {
     this.http =
-        ServiceClients.builder(url, timeout)
-            .requestInterceptor(tokens.signIn("payments:process"))
-            .build();
+        clients.builder(url, timeout).requestInterceptor(tokens.signIn("payments:process")).build();
   }
 
   @Override

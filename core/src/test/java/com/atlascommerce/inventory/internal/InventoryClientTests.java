@@ -8,8 +8,10 @@ import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import com.atlascommerce.Contracts;
 import com.atlascommerce.inventory.StockLevel;
 import com.atlascommerce.inventory.StockReservation;
+import com.atlascommerce.platform.ServiceClients;
 import com.atlascommerce.platform.UnavailableException;
 import com.sun.net.httpserver.HttpServer;
+import io.micrometer.observation.ObservationRegistry;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -65,6 +67,7 @@ class InventoryClientTests {
         new InventoryClient(
             url,
             Duration.ofMillis(500),
+            new ServiceClients(ObservationRegistry.NOOP),
             permissions -> (request, body, execution) -> execution.execute(request, body));
   }
 

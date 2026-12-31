@@ -9,6 +9,8 @@ import java.io.IOException;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -18,13 +20,20 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/** Gives every request an ID, which also appears in the logs of the services that it goes to. */
+/**
+ * Gives every request an ID, which also appears in the logs of the services that it goes to.
+ *
+ * <p>It also ignores traces that clients send. Otherwise, they could mix their requests into the
+ * traces of others, or make us record everything.
+ */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class CorrelationIdFilter extends OncePerRequestFilter {
 
   static final String HEADER = "X-Correlation-Id";
   static final String MDC_KEY = "correlationId";
+
+  private static final Set<String> TRACE_HEADERS = Set.of("traceparent", "tracestate", "baggage");
 
   private static final Pattern VALID_ID = Pattern.compile("[A-Za-z0-9-]{8,64}");
 
@@ -51,11 +60,17 @@ class CorrelationIdFilter extends OncePerRequestFilter {
 
     @Override
     public String getHeader(String name) {
+      if (isTrace(name)) {
+        return null;
+      }
       return HEADER.equalsIgnoreCase(name) ? correlationId : super.getHeader(name);
     }
 
     @Override
     public Enumeration<String> getHeaders(String name) {
+      if (isTrace(name)) {
+        return Collections.emptyEnumeration();
+      }
       return HEADER.equalsIgnoreCase(name)
           ? Collections.enumeration(List.of(correlationId))
           : super.getHeaders(name);
@@ -65,8 +80,13 @@ class CorrelationIdFilter extends OncePerRequestFilter {
     public Enumeration<String> getHeaderNames() {
       var names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
       names.addAll(Collections.list(super.getHeaderNames()));
+      names.removeIf(RequestWithId::isTrace);
       names.add(HEADER);
       return Collections.enumeration(names);
+    }
+
+    private static boolean isTrace(String name) {
+      return TRACE_HEADERS.contains(name.toLowerCase(Locale.ROOT));
     }
   }
 

@@ -124,6 +124,25 @@ class GatewayTests {
   }
 
   @Test
+  void startsItsOwnTrace() throws Exception {
+    String foreignTrace = "a".repeat(32);
+    var request =
+        HttpRequest.newBuilder(uri("/api/v1/orders"))
+            .header("traceparent", "00-" + foreignTrace + "-" + "b".repeat(16) + "-01")
+            .header("tracestate", "client=1")
+            .header("baggage", "client=1")
+            .build();
+
+    http.send(request, BodyHandlers.ofString());
+
+    assertThat(CORE.lastHeader("traceparent"))
+        .matches("00-[0-9a-f]{32}-[0-9a-f]{16}-0[13]")
+        .doesNotContain(foreignTrace);
+    assertThat(CORE.lastHeader("tracestate")).isNull();
+    assertThat(CORE.lastHeader("baggage")).isNull();
+  }
+
+  @Test
   void givesEveryRequestAnId() throws Exception {
     var answer = get("/api/v1/orders");
 

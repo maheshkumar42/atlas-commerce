@@ -7,6 +7,9 @@ import com.atlascommerce.payments.internal.application.PaymentProvider.Unknown;
 import com.atlascommerce.platform.Money;
 import com.atlascommerce.platform.UnavailableException;
 import com.sun.net.httpserver.HttpServer;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationHandler;
+import io.micrometer.observation.ObservationRegistry;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.InetAddress;
@@ -14,12 +17,14 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.http.client.observation.ClientRequestObservationContext;
 
 /** Checks answers that the simulator never gives. */
 class HttpPaymentProviderTests {
@@ -32,7 +37,9 @@ class HttpPaymentProviderTests {
     server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
     server.start();
     var url = URI.create("http://localhost:" + server.getAddress().getPort());
-    provider = new HttpPaymentProvider(new ProviderSettings(url, Duration.ofSeconds(3)));
+    provider =
+        new HttpPaymentProvider(
+            new ProviderSettings(url, Duration.ofSeconds(3)), ObservationRegistry.NOOP);
   }
 
   @AfterEach
@@ -62,6 +69,46 @@ class HttpPaymentProviderTests {
 
     assertThatExceptionOfType(UnavailableException.class)
         .isThrownBy(() -> provider.findChangedSince(Instant.now()));
+  }
+
+  @Test
+  void theProviderDoesNotSeeOurTraces() {
+    var received = new ArrayList<String>();
+    server.createContext(
+        "/",
+        exchange -> {
+          received.addAll(exchange.getRequestHeaders().keySet());
+          exchange.sendResponseHeaders(500, -1);
+          exchange.close();
+        });
+    var observations = ObservationRegistry.create();
+    observations.observationConfig().observationHandler(new AddsTrace());
+    var url = URI.create("http://localhost:" + server.getAddress().getPort());
+    provider =
+        new HttpPaymentProvider(new ProviderSettings(url, Duration.ofSeconds(3)), observations);
+
+    authorize();
+
+    assertThat(received)
+        .contains("Added-by-tracing")
+        .doesNotContain("Traceparent", "Tracestate", "X-correlation-id");
+  }
+
+  /** Does the same as tracing in the running service. */
+  private static class AddsTrace implements ObservationHandler<ClientRequestObservationContext> {
+
+    @Override
+    public void onStart(ClientRequestObservationContext context) {
+      var headers = context.getCarrier().getHeaders();
+      headers.set("traceparent", "00-" + "a".repeat(32) + "-" + "b".repeat(16) + "-01");
+      headers.set("tracestate", "atlas=1");
+      headers.set("added-by-tracing", "yes");
+    }
+
+    @Override
+    public boolean supportsContext(Observation.Context context) {
+      return context instanceof ClientRequestObservationContext;
+    }
   }
 
   @Test

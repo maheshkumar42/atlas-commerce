@@ -3,6 +3,7 @@ package com.atlascommerce.payments.internal.provider;
 import com.atlascommerce.payments.internal.application.PaymentProvider;
 import com.atlascommerce.platform.Money;
 import com.atlascommerce.platform.UnavailableException;
+import io.micrometer.observation.ObservationRegistry;
 import java.net.http.HttpClient;
 import java.time.Instant;
 import java.util.List;
@@ -34,12 +35,22 @@ class HttpPaymentProvider implements PaymentProvider {
 
   private final RestClient http;
 
-  HttpPaymentProvider(ProviderSettings settings) {
+  HttpPaymentProvider(ProviderSettings settings, ObservationRegistry observations) {
     var client = HttpClient.newBuilder().connectTimeout(settings.timeout()).build();
     var requests = new JdkClientHttpRequestFactory(client);
     requests.setReadTimeout(settings.timeout());
     this.http =
-        RestClient.builder().baseUrl(settings.url().toString()).requestFactory(requests).build();
+        RestClient.builder()
+            .baseUrl(settings.url().toString())
+            .requestFactory(requests)
+            .observationRegistry(observations)
+            .requestInterceptor((request, body, execution) -> {
+              // Another company does not need to know our traces.
+              request.getHeaders().remove("traceparent");
+              request.getHeaders().remove("tracestate");
+              return execution.execute(request, body);
+            })
+            .build();
   }
 
   @Override

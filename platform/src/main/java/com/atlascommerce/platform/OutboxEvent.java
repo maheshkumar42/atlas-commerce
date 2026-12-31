@@ -15,6 +15,7 @@ record OutboxEvent(
     String type,
     String payload,
     String correlationId,
+    String traceParent,
     Instant occurredAt) {
 
   /** The headers follow the CloudEvents standard, so other tools understand them. */
@@ -28,6 +29,9 @@ record OutboxEvent(
     addHeader(kafkaRecord, "content-type", "application/json");
     if (correlationId != null) {
       addHeader(kafkaRecord, "ce_correlationid", correlationId);
+    }
+    if (traceParent != null) {
+      addHeader(kafkaRecord, TraceParent.HEADER, traceParent);
     }
     return kafkaRecord;
   }

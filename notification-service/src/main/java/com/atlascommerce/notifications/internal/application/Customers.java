@@ -25,11 +25,10 @@ class Customers {
   Customers(
       @Value("${atlas.identity-service.url}") URI url,
       @Value("${atlas.identity-service.timeout}") Duration timeout,
+      ServiceClients clients,
       ServiceTokens tokens) {
     this.http =
-        ServiceClients.builder(url, timeout)
-            .requestInterceptor(tokens.signIn("customers:read"))
-            .build();
+        clients.builder(url, timeout).requestInterceptor(tokens.signIn("customers:read")).build();
   }
 
   String getEmail(UUID customerId) {

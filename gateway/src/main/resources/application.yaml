@@ -53,6 +53,34 @@ springdoc:
         url: /docs/identity-service
 
 management:
+  tracing:
+    baggage:
+      enabled: false
+    export:
+      otlp:
+        # Off, because it needs Tempo. "docker compose --profile monitoring up -d" starts it.
+        # Do not use "management.tracing.export.enabled": without it, services also stop passing
+        # traces on to each other, and the trace IDs in their logs would differ.
+        enabled: ${TRACING_ENABLED:false}
+    propagation:
+      type: w3c
+    sampling:
+      # Which part of the requests we record. With many customers, use much less.
+      probability: ${TRACING_SAMPLE:1.0}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${TRACING_URL:http://localhost:4318/v1/traces}
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  observations:
+    enable:
+      # These would add several steps to every request, and a trace for every run of a job.
+      spring.security: false
+      tasks.scheduled: false
   health:
     redis:
       # The gateway works without Redis, but then it does not limit requests.
@@ -64,4 +92,5 @@ management:
 
 logging:
   pattern:
-    correlation: "[%X{correlationId:-}] "
+    # The trace ID finds the request in Grafana.
+    correlation: "[%X{correlationId:-}] [%X{traceId:-}] "

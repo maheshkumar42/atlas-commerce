@@ -81,7 +81,8 @@ Clients know only the gateway, so a module can leave the core without a change f
 - sends each request to the right service. The class `Routes` lists the paths, and everything else,
   such as `/internal`, cannot be reached from outside,
 - limits the requests of each IP address,
-- gives each request a correlation ID, which appears in the logs of all services,
+- gives each request a correlation ID, which appears in the logs of all services, and starts its
+  [trace](observability.md),
 - answers with 503 if a service is down, and with 504 if it is too slow. It never repeats a
   request, because the service may already have done the work.
 
