@@ -1,0 +1,299 @@
+# When each alert must come, and when not. Run it with scripts/check-alerts.sh.
+#
+# "0+10x20" means: starts at 0, and grows by 10 every 15 seconds, 20 times. "_" is a missing number.
+rule_files:
+  - alerts.yaml
+
+evaluation_interval: 15s
+
+tests:
+  - name: A service stops after 5 minutes, and another one goes on
+    interval: 15s
+    input_series:
+      - series: process_uptime_seconds{job="atlas-core"}
+        values: 0+15x20
+      - series: process_uptime_seconds{job="atlas-gateway"}
+        values: 0+15x100
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: ServiceSilent
+      - eval_time: 9m
+        alertname: ServiceSilent
+        exp_alerts:
+          - exp_labels: {job: atlas-core, severity: critical}
+            exp_annotations:
+              summary: atlas-core is silent
+              description: It sent no metrics for 3 minutes, so it has probably stopped.
+              runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#servicesilent
+
+  - name: One of ten requests fails, and before that only one of a hundred
+    interval: 15s
+    input_series:
+      - series: http_server_requests_seconds_count{job="atlas-gateway", status="200"}
+        values: 0+99x20 0+90x40
+      - series: http_server_requests_seconds_count{job="atlas-gateway", status="503"}
+        values: 0+1x20 0+10x40
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: RequestsFail
+      - eval_time: 13m
+        alertname: RequestsFail
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: 10% of all requests fail
+              description: Customers see errors that are our fault.
+              runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#requestsfail
+
+  - name: Half of very few requests fail, one in a minute
+    interval: 15s
+    input_series:
+      - series: http_server_requests_seconds_count{job="atlas-gateway", status="200"}
+        values: 0 0 0 0 1 1 1 1 2 2 2 2 3 3 3 3 4 4 4 4 5 5 5 5 6 6 6 6 7 7 7 7 8 8 8 8 9 9 9 9 10 10 10 10
+      - series: http_server_requests_seconds_count{job="atlas-gateway", status="503"}
+        values: 0 0 0 0 1 1 1 1 2 2 2 2 3 3 3 3 4 4 4 4 5 5 5 5 6 6 6 6 7 7 7 7 8 8 8 8 9 9 9 9 10 10 10 10
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: RequestsFail
+
+  - name: Most requests take between 2.5 and 5 seconds
+    interval: 15s
+    input_series:
+      - series: http_server_requests_seconds_bucket{job="atlas-gateway", le="2.5"}
+        values: 0+1x60
+      - series: http_server_requests_seconds_bucket{job="atlas-gateway", le="5.0"}
+        values: 0+10x60
+      - series: http_server_requests_seconds_bucket{job="atlas-gateway", le="+Inf"}
+        values: 0+10x60
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: RequestsSlow
+      - eval_time: 12m
+        alertname: RequestsSlow
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: Atlas is slow
+              description: 5% of the requests take longer than 4.861s.
+              runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#requestsslow
+
+  - name: Requests are fast
+    interval: 15s
+    input_series:
+      - series: http_server_requests_seconds_bucket{job="atlas-gateway", le="0.1"}
+        values: 0+10x60
+      - series: http_server_requests_seconds_bucket{job="atlas-gateway", le="2.5"}
+        values: 0+10x60
+      - series: http_server_requests_seconds_bucket{job="atlas-gateway", le="5.0"}
+        values: 0+10x60
+      - series: http_server_requests_seconds_bucket{job="atlas-gateway", le="+Inf"}
+        values: 0+10x60
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: RequestsSlow
+
+  - name: One of two copies of a service loses Kafka, and later the database
+    interval: 15s
+    input_series:
+      - series: atlas_dependency_up{job="atlas-core", dependency="kafka", instance="a"}
+        values: 1x4 0x20
+      - series: atlas_dependency_up{job="atlas-core", dependency="kafka", instance="b"}
+        values: 1x24
+      - series: atlas_dependency_up{job="atlas-core", dependency="db", instance="a"}
+        values: 1x12 0x12
+    alert_rule_test:
+      - eval_time: 1m30s
+        alertname: DependencyDown
+      - eval_time: 3m
+        alertname: DependencyDown
+        exp_alerts:
+          - exp_labels: {dependency: kafka, job: atlas-core, severity: warning}
+            exp_annotations:
+              summary: atlas-core cannot use kafka
+              description: Its health check has failed for a minute.
+              runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#dependencydown
+      - eval_time: 5m
+        alertname: DependencyDown
+        exp_alerts:
+          - exp_labels: {dependency: kafka, job: atlas-core, severity: warning}
+            exp_annotations:
+              summary: atlas-core cannot use kafka
+              description: Its health check has failed for a minute.
+              runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#dependencydown
+          - exp_labels: {dependency: db, job: atlas-core, severity: critical}
+            exp_annotations:
+              summary: atlas-core cannot use db
+              description: Its health check has failed for a minute.
+              runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#dependencydown
+
+  - name: Half of the requests to the payment provider get no answer
+    interval: 15s
+    input_series:
+      - series: http_client_requests_seconds_count{job="atlas-payment-service", outcome="SUCCESS"}
+        values: 0+10x20 0+5x30
+      - series: http_client_requests_seconds_count{job="atlas-payment-service", outcome="UNKNOWN"}
+        values: 0+0x20 0+5x30
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: PaymentProviderFails
+      - eval_time: 11m
+        alertname: PaymentProviderFails
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: The payment provider does not answer
+              description: 50% of our requests to it fail. New orders wait for their payment.
+              runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#paymentproviderfails
+
+  - name: Orders are stuck, as two servers say
+    interval: 15s
+    input_series:
+      - series: atlas_orders_stuck{instance="a"}
+        values: 0x8 3x20
+      - series: atlas_orders_stuck{instance="b"}
+        values: 0x8 3x20
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: OrdersStuck
+      - eval_time: 4m
+        alertname: OrdersStuck
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: 3 orders are stuck
+              description: They are older than 5 minutes and have a problem.
+              runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#ordersstuck
+
+  - name: An event waits longer and longer
+    interval: 15s
+    input_series:
+      - series: atlas_outbox_delay_seconds{job="atlas-core"}
+        values: 0+15x20
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: EventsDoNotReachKafka
+      - eval_time: 3m
+        alertname: EventsDoNotReachKafka
+        exp_alerts:
+          - exp_labels: {job: atlas-core, severity: warning}
+            exp_annotations:
+              summary: Events of atlas-core do not reach Kafka
+              description: The oldest one has been waiting for 3m 0s.
+              runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#eventsdonotreachkafka
+
+  - name: One consumer never reaches zero, and a busy one does
+    interval: 15s
+    input_series:
+      - series: atlas_consumer_waiting{job="a", consumer="reporting"}
+        values: 5x60
+      - series: atlas_consumer_waiting{job="a", consumer="orders"}
+        values: 90 90 0 90 90 90x20 0 90x34
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ConsumerIsBehind
+      - eval_time: 14m
+        alertname: ConsumerIsBehind
+        exp_alerts:
+          - exp_labels: {consumer: reporting, severity: warning}
+            exp_annotations:
+              summary: The consumer reporting is behind
+              description: For 10 minutes, at least 5 events were always waiting for it.
+              runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#consumerisbehind
+
+  - name: An event becomes a dead letter
+    interval: 15s
+    input_series:
+      - series: atlas_dead_letters{job="atlas-core", consumer="reporting"}
+        values: 0x4 2x4 0x4
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: DeadLetters
+      - eval_time: 1m30s
+        alertname: DeadLetters
+        exp_alerts:
+          - exp_labels: {consumer: reporting, job: atlas-core, severity: warning}
+            exp_annotations:
+              summary: 2 dead letters of reporting
+              description: It could not handle these events, and nobody has decided yet what to do.
+              runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#deadletters
+      - eval_time: 2m45s
+        alertname: DeadLetters
+
+  - name: The daily comparison finds something
+    interval: 15s
+    input_series:
+      - series: atlas_payments_discrepancies
+        values: 0x4 1x4
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: PaymentDiscrepancies
+      - eval_time: 1m30s
+        alertname: PaymentDiscrepancies
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: 1 payment discrepancies
+              description: We and the payment provider disagree about money.
+              runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#paymentdiscrepancies
+
+  - name: Emails wait all the time
+    interval: 15s
+    input_series:
+      - series: atlas_emails{state="PENDING"}
+        values: 4x90
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: EmailsWait
+      - eval_time: 17m
+        alertname: EmailsWait
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: Emails are not sent
+              description: For 15 minutes, at least 4 emails were always waiting.
+              runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#emailswait
+
+  - name: Emails are sent quickly
+    interval: 15s
+    input_series:
+      - series: atlas_emails{state="PENDING"}
+        values: 4 4 0 4x20 0 4x40 0 4x30
+    alert_rule_test:
+      - eval_time: 17m
+        alertname: EmailsWait
+      - eval_time: 20m
+        alertname: EmailsWait
+
+  - name: One old email that we gave up on, and later two new ones
+    interval: 15s
+    input_series:
+      - series: atlas_emails{state="FAILED"}
+        values: 1x8 3x8
+    alert_rule_test:
+      - eval_time: 1m30s
+        alertname: EmailsGivenUp
+      - eval_time: 3m
+        alertname: EmailsGivenUp
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: We gave up on 2 emails
+              description: We could not send them for a day. This alert ends a day after the last one.
+              runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#emailsgivenup
+
+  - name: Requests wait for a database connection
+    interval: 15s
+    input_series:
+      - series: hikaricp_connections_pending{job="atlas-core"}
+        values: 0x8 7x20
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: DatabaseConnectionsBusy
+      - eval_time: 5m
+        alertname: DatabaseConnectionsBusy
+        exp_alerts:
+          - exp_labels: {job: atlas-core, severity: warning}
+            exp_annotations:
+              summary: atlas-core waits for database connections
+              description: All its connections have been busy for 2 minutes.
+              runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#databaseconnectionsbusy

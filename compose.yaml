@@ -113,6 +113,8 @@ services:
       - --storage.tsdb.path=/prometheus
       - --storage.tsdb.retention.time=7d
       - --web.enable-otlp-receiver
+      # Links in alerts start with this.
+      - --web.external-url=http://localhost:9090
       # Connects a slow request in a chart with its trace.
       - --enable-feature=exemplar-storage
     mem_limit: 512m
@@ -120,7 +122,25 @@ services:
       - "127.0.0.1:9090:9090"
     volumes:
       - ./monitoring/prometheus.yaml:/etc/prometheus.yaml:ro
+      - ./monitoring/alerts.yaml:/etc/alerts.yaml:ro
       - prometheus-data:/prometheus
+
+  # Sends an email when something is wrong. Read them at http://localhost:8025.
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    profiles: [monitoring]
+    command:
+      - --config.file=/etc/alertmanager.yaml
+      - --storage.path=/alertmanager
+      - --web.external-url=http://localhost:9093
+      # There is only one, so it does not look for others.
+      - --cluster.listen-address=
+    mem_limit: 128m
+    ports:
+      - "127.0.0.1:9093:9093"
+    volumes:
+      - ./monitoring/alertmanager.yaml:/etc/alertmanager.yaml:ro
+      - alertmanager-data:/alertmanager
 
   # Shows traces and metrics at http://localhost:3000. Without a login, so only your computer can reach it.
   grafana:
@@ -309,6 +329,7 @@ secrets:
     environment: NOTIFICATION_SERVICE_SECRET
 
 volumes:
+  alertmanager-data:
   kafka-data:
   postgres-data:
   prometheus-data:

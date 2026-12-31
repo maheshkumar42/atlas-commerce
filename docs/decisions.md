@@ -669,3 +669,15 @@ and link to its replacement.
   database, so there would be no other copy to send requests to. Clients get a clear 503 this way.
 - **Consequences:** `/actuator/health` can answer with 503 while the service works. Load balancers
   must use the readiness.
+
+## ADR-056: Alerts are about what customers notice, and are tested like code
+
+- **Status:** Accepted
+- **Context:** Alerts that come too often are ignored, and a rule with a typing error never comes.
+  Nobody notices that before the first real incident.
+- **Decision:** An alert exists only if somebody has to act on it. Critical ones are about customers
+  and money. Every rule has a test and a runbook, and CI checks both.
+- **Alternatives:** Alerts in Grafana. They are easier to click together, but harder to test and to
+  review. Alerts about processors and memory: they often come when no customer has a problem.
+- **Consequences:** Most problems need a few minutes until the email comes, because short ones solve
+  themselves. Nothing checks the monitoring itself yet.

@@ -31,6 +31,57 @@
     {
       "id": 2,
       "type": "stat",
+      "title": "Alerts",
+      "description": "docs/runbooks.md says what to do about each. The emails are at http://localhost:8025.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "metrics"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 24,
+        "h": 3
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "metrics"
+          },
+          "expr": "max by (alertname, severity) (ALERTS{alertstate=\"firing\"})",
+          "legendFormat": "{{alertname}} ({{severity}})",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "None",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#dc3c3d"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "textMode": "name"
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
       "title": "Orders in the last hour",
       "description": "Orders that customers placed.",
       "datasource": {
@@ -39,7 +90,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 1,
+        "y": 4,
         "w": 4,
         "h": 4
       },
@@ -75,7 +126,7 @@
       }
     },
     {
-      "id": 3,
+      "id": 4,
       "type": "stat",
       "title": "Failed requests",
       "description": "Answers of the gateway in the last 5 minutes that were our fault (5xx).",
@@ -85,7 +136,7 @@
       },
       "gridPos": {
         "x": 4,
-        "y": 1,
+        "y": 4,
         "w": 4,
         "h": 4
       },
@@ -138,7 +189,7 @@
       }
     },
     {
-      "id": 4,
+      "id": 5,
       "type": "stat",
       "title": "95% of requests are faster than",
       "description": "Measured at the gateway in the last 5 minutes.",
@@ -148,7 +199,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 1,
+        "y": 4,
         "w": 4,
         "h": 4
       },
@@ -201,7 +252,7 @@
       }
     },
     {
-      "id": 5,
+      "id": 6,
       "type": "stat",
       "title": "Stuck orders",
       "description": "Older than 5 minutes, with a problem. See GET /api/v1/managed-orders/stuck.",
@@ -211,7 +262,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 1,
+        "y": 4,
         "w": 4,
         "h": 4
       },
@@ -263,7 +314,7 @@
       }
     },
     {
-      "id": 6,
+      "id": 7,
       "type": "stat",
       "title": "Dead letters",
       "description": "Events that a consumer could not handle. Somebody must retry or discard them.",
@@ -273,7 +324,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 1,
+        "y": 4,
         "w": 4,
         "h": 4
       },
@@ -325,7 +376,7 @@
       }
     },
     {
-      "id": 7,
+      "id": 8,
       "type": "stat",
       "title": "Payment discrepancies",
       "description": "Differences to the payment provider in the last daily comparison.",
@@ -335,7 +386,7 @@
       },
       "gridPos": {
         "x": 20,
-        "y": 1,
+        "y": 4,
         "w": 4,
         "h": 4
       },
@@ -387,7 +438,7 @@
       }
     },
     {
-      "id": 8,
+      "id": 9,
       "type": "stat",
       "title": "What the services need",
       "description": "Whether each service can use its database, Kafka, Redis and the mail server.",
@@ -397,7 +448,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 5,
+        "y": 8,
         "w": 24,
         "h": 5
       },
@@ -466,20 +517,20 @@
       }
     },
     {
-      "id": 9,
+      "id": 10,
       "type": "row",
       "title": "Requests",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 10,
+        "y": 13,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 10,
+      "id": 11,
       "type": "timeseries",
       "title": "Requests per second",
       "description": "All requests that a service received, also those of other services.",
@@ -489,7 +540,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 11,
+        "y": 14,
         "w": 8,
         "h": 8
       },
@@ -652,7 +703,7 @@
       }
     },
     {
-      "id": 11,
+      "id": 12,
       "type": "timeseries",
       "title": "Failed requests",
       "description": "Which part of the answers were 5xx.",
@@ -662,7 +713,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 11,
+        "y": 14,
         "w": 8,
         "h": 8
       },
@@ -825,7 +876,7 @@
       }
     },
     {
-      "id": 12,
+      "id": 13,
       "type": "timeseries",
       "title": "95% of requests are faster than",
       "description": "Per service. The gateway includes the time of all services behind it.",
@@ -835,7 +886,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 11,
+        "y": 14,
         "w": 8,
         "h": 8
       },
@@ -998,20 +1049,20 @@
       }
     },
     {
-      "id": 13,
+      "id": 14,
       "type": "row",
       "title": "Orders and payments",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 19,
+        "y": 22,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 14,
+      "id": 15,
       "type": "timeseries",
       "title": "Orders per minute",
       "description": "If orders are placed but not confirmed, something behind the core is broken.",
@@ -1021,7 +1072,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 20,
+        "y": 23,
         "w": 8,
         "h": 8
       },
@@ -1154,7 +1205,7 @@
       }
     },
     {
-      "id": 15,
+      "id": 16,
       "type": "timeseries",
       "title": "Payments per minute",
       "description": "",
@@ -1164,7 +1215,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 20,
+        "y": 23,
         "w": 8,
         "h": 8
       },
@@ -1347,7 +1398,7 @@
       }
     },
     {
-      "id": 16,
+      "id": 17,
       "type": "timeseries",
       "title": "Payment provider: slowest 5%",
       "description": "95% of its answers are faster than this.",
@@ -1357,7 +1408,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 20,
+        "y": 23,
         "w": 8,
         "h": 8
       },
@@ -1415,20 +1466,20 @@
       }
     },
     {
-      "id": 17,
+      "id": 18,
       "type": "row",
       "title": "Events and emails",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 28,
+        "y": 31,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 18,
+      "id": 19,
       "type": "timeseries",
       "title": "Events waiting in the outbox",
       "description": "Age of the oldest event that is not in Kafka yet. Normally under a second.",
@@ -1438,7 +1489,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 29,
+        "y": 32,
         "w": 8,
         "h": 8
       },
@@ -1601,7 +1652,7 @@
       }
     },
     {
-      "id": 19,
+      "id": 20,
       "type": "timeseries",
       "title": "Events waiting for a consumer",
       "description": "Events in Kafka that the consumer has not handled yet.",
@@ -1611,7 +1662,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 29,
+        "y": 32,
         "w": 8,
         "h": 8
       },
@@ -1699,7 +1750,7 @@
       }
     },
     {
-      "id": 20,
+      "id": 21,
       "type": "timeseries",
       "title": "Emails",
       "description": "Emails that wait to be sent, and those we gave up.",
@@ -1709,7 +1760,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 29,
+        "y": 32,
         "w": 8,
         "h": 8
       },
@@ -1792,20 +1843,20 @@
       }
     },
     {
-      "id": 21,
+      "id": 22,
       "type": "row",
       "title": "Inside the services",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 37,
+        "y": 40,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 22,
+      "id": 23,
       "type": "timeseries",
       "title": "Database connections in use",
       "description": "Requests start to fail when all connections of a service are busy.",
@@ -1815,7 +1866,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 38,
+        "y": 41,
         "w": 8,
         "h": 8
       },
@@ -1979,7 +2030,7 @@
       }
     },
     {
-      "id": 23,
+      "id": 24,
       "type": "timeseries",
       "title": "Memory in use",
       "description": "Part of the Java heap.",
@@ -1989,7 +2040,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 38,
+        "y": 41,
         "w": 8,
         "h": 8
       },
@@ -2153,7 +2204,7 @@
       }
     },
     {
-      "id": 24,
+      "id": 25,
       "type": "timeseries",
       "title": "Logged errors per minute",
       "description": "Find the text in the logs of the service.",
@@ -2163,7 +2214,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 38,
+        "y": 41,
         "w": 8,
         "h": 8
       },

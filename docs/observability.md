@@ -4,6 +4,7 @@ How to see whether Atlas is well, and to find out what happened to a request or 
 
 | Question | Where to look |
 |---|---|
+| Should somebody look now? | [Alerts](#alerts) arrive by email |
 | Is something wrong, and since when? | Metrics: the dashboard in Grafana |
 | What does a service need, and is it down? | `/actuator/health` of the service |
 | Where did this request spend its time or fail? | Traces |
@@ -40,6 +41,23 @@ are exact.
 - **How much of something there is:** add a bean that implements `Measured`.
 - Never use an ID, an email or anything else with many values as a tag. Each value costs memory
   forever. IDs belong in traces.
+
+## Alerts
+
+Prometheus checks the rules in `monitoring/alerts.yaml` every 15 seconds. Alertmanager combines alerts
+with the same cause and sends an email, and another one when the problem is solved. Read them at
+http://localhost:8025. [Runbooks](runbooks.md) say what to do about each.
+
+An alert must mean that somebody has to do something. So there is none for a busy processor or a
+single error in a log.
+
+To add one:
+
+1. Write the rule in `monitoring/alerts.yaml`.
+2. Write in `monitoring/alerts.test.yaml` when it must come, and when not.
+3. Write in `docs/runbooks.md` what to do.
+
+`scripts/check-alerts.sh` fails if one of them is missing. CI runs it on every change.
 
 ## Health
 

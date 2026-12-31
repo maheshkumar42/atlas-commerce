@@ -3,3 +3,15 @@ storage:
   tsdb:
     # Several services send at the same time, so numbers can arrive a little late.
     out_of_order_time_window: 5m
+
+global:
+  # How often it checks the alerts.
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/alerts.yaml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ['alertmanager:9093']

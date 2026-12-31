@@ -4,6 +4,7 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -16,6 +17,7 @@ import org.springframework.security.authentication.AuthenticationTrustResolverIm
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -68,6 +70,20 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
   ResponseEntity<Object> handleUnavailable(UnavailableException exception, WebRequest request) {
     log.warn("Another system does not answer", exception);
     return problem(exception, HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage(), request);
+  }
+
+  /** Not 500, because this is no bug, and trying again later helps. */
+  @ExceptionHandler({
+    CannotCreateTransactionException.class,
+    DataAccessResourceFailureException.class
+  })
+  ResponseEntity<Object> handleNoDatabase(RuntimeException exception, WebRequest request) {
+    log.warn("The database does not answer", exception);
+    return problem(
+        exception,
+        HttpStatus.SERVICE_UNAVAILABLE,
+        "We cannot do this right now. Try again soon.",
+        request);
   }
 
   @ExceptionHandler(OptimisticLockingFailureException.class)

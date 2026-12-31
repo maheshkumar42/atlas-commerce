@@ -29,6 +29,8 @@ jobs:
         run: echo "services=$(scripts/changed-services.sh "$OLD_COMMIT")" | tee -a "$GITHUB_OUTPUT"
       - name: Check that contracts still fit running services
         run: scripts/check-contracts.py "$OLD_COMMIT"
+      - name: Test the alerts
+        run: scripts/check-alerts.sh
 
   service:
     needs: changes

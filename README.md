@@ -97,6 +97,12 @@ See how Atlas is doing at http://localhost:3000, and follow an order through all
 docker compose --profile monitoring up -d
 ```
 
+Practise an incident. This breaks something, and you find out what:
+
+```bash
+scripts/incident.sh start
+```
+
 To run everything in containers instead:
 
 ```bash
@@ -121,6 +127,7 @@ docker compose --profile app up -d --build
 - [Events](docs/events.md)
 - [Emails and reports](docs/emails-and-reports.md)
 - [Observability](docs/observability.md)
+- [Runbooks](docs/runbooks.md)
 - [Decisions](docs/decisions.md)
 - [Development standards](CONTRIBUTING.md)
 - [Performance](docs/performance.md)

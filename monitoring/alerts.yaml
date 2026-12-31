@@ -1,0 +1,161 @@
+# When somebody should look at Atlas. Every alert has instructions in docs/runbooks.md.
+# scripts/check-alerts.sh tests this file.
+#
+#   critical: customers notice it, or money is wrong. Look now.
+#   warning:  Atlas repairs itself or can wait. Look today.
+groups:
+  - name: atlas
+    interval: 15s
+    rules:
+      # For six hours after its last number, so that a service that was removed is forgotten.
+      - alert: ServiceSilent
+        expr: |
+          group by (job) (present_over_time(process_uptime_seconds[6h]))
+            unless group by (job) (present_over_time(process_uptime_seconds[1m]))
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: '{{ $labels.job }} is silent'
+          description: 'It sent no metrics for 3 minutes, so it has probably stopped.'
+          runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#servicesilent
+
+      # Five failures among a handful of requests at night should not wake anybody.
+      - alert: RequestsFail
+        expr: |
+          sum(rate(http_server_requests_seconds_count{job="atlas-gateway", status=~"5.."}[2m]))
+            / sum(rate(http_server_requests_seconds_count{job="atlas-gateway"}[2m])) > 0.05
+          and sum(increase(http_server_requests_seconds_count{job="atlas-gateway", status=~"5.."}[2m])) > 5
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: '{{ $value | humanizePercentage }} of all requests fail'
+          description: 'Customers see errors that are our fault.'
+          runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#requestsfail
+
+      - alert: RequestsSlow
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_server_requests_seconds_bucket{job="atlas-gateway"}[5m]))) > 2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Atlas is slow'
+          description: '5% of the requests take longer than {{ $value | humanizeDuration }}.'
+          runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#requestsslow
+
+      # Without its database, a service can do nothing. Everything else can wait for a while.
+      - alert: DependencyDown
+        expr: |
+          min by (job, dependency) (atlas_dependency_up) == 0
+        for: 1m
+        labels:
+          severity: '{{ if eq $labels.dependency "db" }}critical{{ else }}warning{{ end }}'
+        annotations:
+          summary: '{{ $labels.job }} cannot use {{ $labels.dependency }}'
+          description: 'Its health check has failed for a minute.'
+          runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#dependencydown
+
+      # Also counts answers that never came.
+      - alert: PaymentProviderFails
+        expr: |
+          sum(rate(http_client_requests_seconds_count{job="atlas-payment-service", outcome=~"SERVER_ERROR|UNKNOWN"}[2m]))
+            / sum(rate(http_client_requests_seconds_count{job="atlas-payment-service"}[2m])) > 0.2
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'The payment provider does not answer'
+          description: '{{ $value | humanizePercentage }} of our requests to it fail. New orders wait for their payment.'
+          runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#paymentproviderfails
+
+      - alert: OrdersStuck
+        expr: |
+          max(atlas_orders_stuck) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: '{{ $value }} orders are stuck'
+          description: 'They are older than 5 minutes and have a problem.'
+          runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#ordersstuck
+
+      - alert: EventsDoNotReachKafka
+        expr: |
+          max by (job) (atlas_outbox_delay_seconds) > 60
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Events of {{ $labels.job }} do not reach Kafka'
+          description: 'The oldest one has been waiting for {{ $value | humanizeDuration }}.'
+          runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#eventsdonotreachkafka
+
+      # A busy consumer reaches zero again and again. This one never did.
+      - alert: ConsumerIsBehind
+        expr: |
+          min by (consumer) (min_over_time(atlas_consumer_waiting[10m])) > 0
+          and min by (consumer) (count_over_time(atlas_consumer_waiting[10m])) > 30
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'The consumer {{ $labels.consumer }} is behind'
+          description: 'For 10 minutes, at least {{ $value }} events were always waiting for it.'
+          runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#consumerisbehind
+
+      - alert: DeadLetters
+        expr: |
+          max by (job, consumer) (atlas_dead_letters) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: '{{ $value }} dead letters of {{ $labels.consumer }}'
+          description: 'It could not handle these events, and nobody has decided yet what to do.'
+          runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#deadletters
+
+      - alert: PaymentDiscrepancies
+        expr: |
+          max(atlas_payments_discrepancies) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: '{{ $value }} payment discrepancies'
+          description: 'We and the payment provider disagree about money.'
+          runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#paymentdiscrepancies
+
+      - alert: EmailsWait
+        expr: |
+          min(min_over_time(atlas_emails{state="PENDING"}[15m])) > 0
+          and min(count_over_time(atlas_emails{state="PENDING"}[15m])) > 45
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Emails are not sent'
+          description: 'For 15 minutes, at least {{ $value }} emails were always waiting.'
+          runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#emailswait
+
+      # Only new ones, because some addresses never work again.
+      - alert: EmailsGivenUp
+        expr: |
+          max(atlas_emails{state="FAILED"}) - min(min_over_time(atlas_emails{state="FAILED"}[1d])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: 'We gave up on {{ $value }} emails'
+          description: 'We could not send them for a day. This alert ends a day after the last one.'
+          runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#emailsgivenup
+
+      - alert: DatabaseConnectionsBusy
+        expr: |
+          max by (job) (hikaricp_connections_pending) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: '{{ $labels.job }} waits for database connections'
+          description: 'All its connections have been busy for 2 minutes.'
+          runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#databaseconnectionsbusy

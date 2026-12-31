@@ -1,0 +1,46 @@
+# Decides who hears about an alert, and how often. Here, everything becomes an email that you can
+# read at http://localhost:8025. In production, critical alerts would call somebody.
+global:
+  smtp_smarthost: mail:1025
+  smtp_from: alerts@atlas.example
+  smtp_require_tls: false
+
+route:
+  receiver: operators
+  # If Kafka is down, all services complain. That is one email, not seven.
+  group_by: [alertname, dependency]
+  group_wait: 15s
+  group_interval: 1m
+  repeat_interval: 12h
+  routes:
+    - matchers: [severity = critical]
+      receiver: operators
+      repeat_interval: 1h
+
+# Only the cause is interesting, not what follows from it.
+inhibit_rules:
+  - source_matchers: [alertname = DependencyDown, dependency = kafka]
+    target_matchers: ['alertname =~ "EventsDoNotReachKafka|ConsumerIsBehind"']
+  - source_matchers: [alertname = DependencyDown, dependency = mail]
+    target_matchers: [alertname = EmailsWait]
+  - source_matchers: [alertname = DependencyDown, dependency = db]
+    target_matchers: [alertname = DatabaseConnectionsBusy]
+    equal: [job]
+
+receivers:
+  - name: operators
+    email_configs:
+      - to: operators@atlas.example
+        send_resolved: true
+        headers:
+          Subject: >-
+            {{ if eq .Status "firing" }}{{ .CommonLabels.severity | toUpper }}{{ else }}SOLVED{{ end }}:
+            {{ (index .Alerts 0).Annotations.summary }}{{ if gt (len .Alerts) 1 }} ({{ len .Alerts }} alerts){{ end }}
+        html: ''
+        text: |
+          {{ range .Alerts }}{{ if eq .Status "firing" }}PROBLEM{{ else }}SOLVED{{ end }}: {{ .Annotations.summary }}
+          {{ .Annotations.description }}
+          Since {{ .StartsAt.UTC.Format "2006-01-02 15:04:05" }} UTC
+          What to do: {{ .Annotations.runbook }}
+
+          {{ end }}Dashboard: http://localhost:3000

@@ -5,13 +5,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -53,6 +57,16 @@ class ApiConventionsTests {
         .doesNotContain("secret detail");
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"/sample/no-connection", "/sample/lost-connection"})
+  void aDatabaseThatIsDownIsNoBug(String path) {
+    assertThat(mvc.get().uri(path))
+        .hasStatus(HttpStatus.SERVICE_UNAVAILABLE)
+        .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
+        .bodyText()
+        .doesNotContain("secret detail");
+  }
+
   @Test
   void reportsEachInvalidField() {
     assertThat(
@@ -77,6 +91,16 @@ class ApiConventionsTests {
 
   @RestController
   static class SampleController {
+
+    @GetMapping("/sample/no-connection")
+    void noConnection() {
+      throw new CannotCreateTransactionException("secret detail");
+    }
+
+    @GetMapping("/sample/lost-connection")
+    void lostConnection() {
+      throw new DataAccessResourceFailureException("secret detail");
+    }
 
     @GetMapping("/sample/fail")
     void fail() {
