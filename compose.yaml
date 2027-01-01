@@ -5,6 +5,16 @@ x-monitoring: &monitoring
   METRICS_ENABLED: ${METRICS_ENABLED:-false}
   METRICS_URL: http://prometheus:9090/api/v1/otlp/v1/metrics
 
+# The same for every part of Atlas.
+x-service: &service
+  profiles: [app]
+  # When one has to stop, it first finishes its requests, which takes up to 30 seconds.
+  stop_grace_period: 35s
+  # Somebody who breaks into a service cannot get more rights. Its files belong to root, so it cannot
+  # change them either. ("read_only" does not work together with secrets from .env.)
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
 services:
   postgres:
     image: postgres:18
@@ -167,16 +177,16 @@ services:
   # listens on port 8080, and the others find it by its name here. Each except the gateway can have
   # several copies, for example with "--scale core=2".
   #
-  # When one has to stop, it first finishes its requests, which takes up to 30 seconds.
+  # Images with the tag "local" come from your files. README.md shows how to run published ones.
   #
   # Only the gateway can be reached from outside.
   gateway:
+    <<: *service
+    image: ${IMAGES:-atlas}-gateway:${VERSION:-local}
     build:
       context: .
       args:
         SERVICE: gateway
-    profiles: [app]
-    stop_grace_period: 35s
     environment:
       <<: *monitoring
       SPRING_PROFILES_ACTIVE: prod
@@ -192,12 +202,12 @@ services:
       - "127.0.0.1:8080:8080"
 
   core:
+    <<: *service
+    image: ${IMAGES:-atlas}-core:${VERSION:-local}
     build:
       context: .
       args:
         SERVICE: core
-    profiles: [app]
-    stop_grace_period: 35s
     depends_on:
       postgres:
         condition: service_healthy
@@ -216,12 +226,12 @@ services:
 
   # Does not wait for the others. While one of them is down, emails wait.
   notification-service:
+    <<: *service
+    image: ${IMAGES:-atlas}-notification-service:${VERSION:-local}
     build:
       context: .
       args:
         SERVICE: notification-service
-    profiles: [app]
-    stop_grace_period: 35s
     depends_on:
       postgres:
         condition: service_healthy
@@ -236,12 +246,12 @@ services:
     secrets: [DB_PASSWORD, NOTIFICATION_SERVICE_SECRET]
 
   payment-service:
+    <<: *service
+    image: ${IMAGES:-atlas}-payment-service:${VERSION:-local}
     build:
       context: .
       args:
         SERVICE: payment-service
-    profiles: [app]
-    stop_grace_period: 35s
     depends_on:
       postgres:
         condition: service_healthy
@@ -255,12 +265,12 @@ services:
     secrets: [DB_PASSWORD]
 
   fulfillment-service:
+    <<: *service
+    image: ${IMAGES:-atlas}-fulfillment-service:${VERSION:-local}
     build:
       context: .
       args:
         SERVICE: fulfillment-service
-    profiles: [app]
-    stop_grace_period: 35s
     depends_on:
       postgres:
         condition: service_healthy
@@ -273,12 +283,12 @@ services:
     secrets: [DB_PASSWORD]
 
   catalog-service:
+    <<: *service
+    image: ${IMAGES:-atlas}-catalog-service:${VERSION:-local}
     build:
       context: .
       args:
         SERVICE: catalog-service
-    profiles: [app]
-    stop_grace_period: 35s
     depends_on:
       postgres:
         condition: service_healthy
@@ -292,12 +302,12 @@ services:
     secrets: [DB_PASSWORD]
 
   inventory-service:
+    <<: *service
+    image: ${IMAGES:-atlas}-inventory-service:${VERSION:-local}
     build:
       context: .
       args:
         SERVICE: inventory-service
-    profiles: [app]
-    stop_grace_period: 35s
     depends_on:
       postgres:
         condition: service_healthy
@@ -311,12 +321,12 @@ services:
 
   # The only one that can create access tokens. The others check them with its public key.
   identity-service:
+    <<: *service
+    image: ${IMAGES:-atlas}-identity-service:${VERSION:-local}
     build:
       context: .
       args:
         SERVICE: identity-service
-    profiles: [app]
-    stop_grace_period: 35s
     depends_on:
       postgres:
         condition: service_healthy

@@ -1,5 +1,6 @@
 # Builds one service: docker build --build-arg SERVICE=core .
-FROM eclipse-temurin:25-jdk AS build
+# Java programs run on every processor, so only the last part exists for each kind of computer.
+FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk AS build
 ARG SERVICE
 WORKDIR /build
 COPY .mvn .mvn
@@ -19,12 +20,12 @@ RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -q -pl "$SERVICE" -am package 
 
 FROM eclipse-temurin:25-jre
 WORKDIR /app
-RUN useradd --system --no-create-home atlas
 COPY --from=build /build/extracted/dependencies/ ./
 COPY --from=build /build/extracted/spring-boot-loader/ ./
 COPY --from=build /build/extracted/snapshot-dependencies/ ./
 COPY --from=build /build/extracted/application/ ./
-USER atlas
+# A number, so that Kubernetes can see that this is not root. The user needs no name.
+USER 10001:10001
 # Every service has its own container, so all can use the same port.
 ENV SERVER_PORT=8080
 EXPOSE 8080

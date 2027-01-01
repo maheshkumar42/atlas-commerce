@@ -4,20 +4,25 @@ on:
   push:
     branches: [main]
   pull_request:
-  # Tests and builds all services.
+  # Tests, builds and publishes all services, also unchanged ones. Every week, they get the security
+  # updates of Java and Linux this way.
   workflow_dispatch:
+  schedule:
+    - cron: "0 5 * * 1"
 
 permissions:
   contents: read
-
-env:
-  # Empty when started by hand.
-  OLD_COMMIT: ${{ github.event.pull_request.base.sha || github.event.before }}
 
 jobs:
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    env:
+      # Empty for a push, by hand and by the schedule.
+      OLD_COMMIT: ${{ github.event.pull_request.base.sha }}
     outputs:
       services: ${{ steps.find.outputs.services }}
       system: ${{ steps.find.outputs.system }}
@@ -25,6 +30,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      # Not simply the commit before this one. If that one failed, what it changed still needs a test.
+      - name: Find the last commit that passed
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          commit=$(gh run list --workflow ci.yml --branch main --event push --status success \
+            --limit 1 --json headSha --jq '.[0].headSha // ""')
+          echo "OLD_COMMIT=$commit" | tee -a "$GITHUB_ENV"
       - name: Find the services that changed
         id: find
         run: |
@@ -82,3 +96,30 @@ jobs:
         with:
           name: logs
           path: target/system-tests/*.log
+
+  # What is published here has passed every test, and can be deployed.
+  publish:
+    needs: [changes, service, system]
+    if: ${{ !cancelled() && !failure() && needs.changes.outputs.system == 'true' && github.ref == 'refs/heads/main' }}
+    name: publish images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Two at the same time could publish an old version last.
+    concurrency: publish
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Build what changed, look for security problems, and publish
+        env:
+          IMAGES: ghcr.io/${{ github.repository_owner }}/atlas
+        run: scripts/publish-images.sh ${{ github.event_name != 'push' && '--all' || '' }}

@@ -144,12 +144,15 @@ class Atlas:
             **os.environ,
             **self.settings,
             "SPRING_PROFILES_ACTIVE": "prod",
-            "KAFKA_SERVERS": "localhost:29092",
+            # Not "localhost", because that means a forgotten setting in production.
+            "REDIS_HOST": "127.0.0.1",
+            "MAIL_HOST": "127.0.0.1",
+            "KAFKA_SERVERS": "127.0.0.1:29092",
             "SPRING_DATA_REDIS_PORT": "26379",
             "MAIL_PORT": "21025",
-            "PAYMENT_PROVIDER_URL": "http://localhost:28090",
+            "PAYMENT_PROVIDER_URL": "http://127.0.0.1:28090",
             "METRICS_ENABLED": "true",
-            "METRICS_URL": "http://localhost:29090/api/v1/otlp/v1/metrics",
+            "METRICS_URL": "http://127.0.0.1:29090/api/v1/otlp/v1/metrics",
             "MANAGEMENT_OTLP_METRICS_EXPORT_STEP": "5s",
             "TRACING_ENABLED": "false",
             # All customers of the test have the same IP address.
@@ -158,10 +161,10 @@ class Atlas:
         }
         for other, (other_port, port_name, database) in SERVICES.items():
             env[port_name] = str(other_port)
-            env[other.upper().replace("-", "_") + "_URL"] = f"http://localhost:{other_port}"
+            env[other.upper().replace("-", "_") + "_URL"] = f"http://127.0.0.1:{other_port}"
             if database:
                 url = "DB_URL" if other == "core" else other.split("-")[0].upper() + "_DB_URL"
-                env[url] = f"jdbc:postgresql://localhost:25432/{database}"
+                env[url] = f"jdbc:postgresql://127.0.0.1:25432/{database}"
         # Adds to the log of an earlier start.
         with open(self.folder / f"{name}.log", "a") as log:
             self.processes[name] = subprocess.Popen(

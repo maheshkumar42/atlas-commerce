@@ -54,6 +54,13 @@ A correct password or a password reset clears the count of password checks.
   this.
 - Payment admins see payments and refund them, but never see a token.
 
+## Containers
+
+- A service does not run as root, cannot get more rights, and cannot change its own files.
+- CI looks for known security problems in every image, and Dependabot proposes updates.
+- Each image lists what is in it and how it was built, for example to find out later whether a library with
+  a new problem is in use: `docker buildx imagetools inspect <image> --format '{{ json .SBOM }}'`
+
 ## Audit log
 
 Every change to users, products, categories, promotions, warehouses, stock and shipments

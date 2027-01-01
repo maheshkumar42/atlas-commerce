@@ -757,3 +757,30 @@ and link to its replacement.
   tests: each takes seconds to minutes, and a failure can have many causes.
 - **Consequences:** CI takes several minutes longer after a change of code. The limits for the speed are
   generous, so they find only big mistakes.
+
+## ADR-062: CI publishes only what passed every test
+
+- **Status:** Accepted. Replaces a part of ADR-043: a service that failed is now tested again with the next change.
+- **Context:** CI built images and threw them away. To deploy, somebody had to build them again, and could not
+  know whether those files had passed the tests.
+- **Decision:** After all tests, CI publishes images to the registry of GitHub. Each commit has a full set, with
+  its ID as the tag, so one name describes the whole of Atlas. Services that did not change keep their
+  image. CI compares with the last commit that passed, and not with the one before.
+- **Alternatives:** Version numbers for each service: somebody must write down which versions fit together. Always
+  building everything: unchanged services would restart with every update. Only the tag `latest`: nobody
+  knows what runs, and there is no way back.
+- **Consequences:** The system tests start the programs directly, and not in these images. A security problem
+  in Java or Linux can stop an update until there is a new base image.
+
+## ADR-063: In production, a missing setting stops the service
+
+- **Status:** Accepted
+- **Context:** Our settings have defaults, so that developers can start without any work. In production, a
+  forgotten address would mean "this computer", and customers would find out.
+- **Decision:** With the profile `prod`, a service first looks at all of its settings. It stops if a value means
+  this computer, or if a secret is empty, and lists all missing names at once. Monitoring is not checked.
+- **Alternatives:** A second file without defaults: it must be kept the same as the first one, and Spring Boot
+  uses "${DB_URL}" as the address if the variable is missing. Checks in the deployment: everybody who
+  deploys needs them again.
+- **Consequences:** Somebody who really wants a service next to its database on one computer must write
+  `127.0.0.1` instead of `localhost`. Our load test does this.

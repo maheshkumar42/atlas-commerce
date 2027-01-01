@@ -101,7 +101,8 @@ Every service has events and an audit log. Those of the core are at `/api/v1/eve
 | What differs between environments, such as addresses | Environment variables |
 | Secrets | Files in `/run/secrets`, or `.env` on your computer |
 
-A service that lacks a setting does not start.
+In production (the profile `prod`), a service that lacks a setting does not start, and says which
+ones are missing. The defaults in the files are for development, and mean your own computer.
 
 ## Finding each other, and health
 
@@ -118,9 +119,28 @@ explains the other health checks.
 docker compose --profile app up -d --build --no-deps notification-service
 ```
 
-CI tests and builds only the services that a change affects. It also compares the contracts with the
-ones before the change, and fails if a running service could no longer read them. While a service with
+CI tests and builds only the services that changed since the last commit that passed. It also compares the
+contracts with the ones of that commit, and fails if a running service could no longer read them. While a service with
 only one copy restarts, clients get a 503 for a few seconds.
+
+## Published images
+
+After all tests, CI publishes an image of every service, for Intel and ARM computers:
+
+| Tag | Meaning |
+|---|---|
+| The ID of a commit | The whole of Atlas as it was then. Use this to deploy, and to go back |
+| `main` | The newest one. It can change at any time |
+
+- **Only changed services are built.** The others get another tag for the image they already have.
+- **Images with a known critical security problem do not become `main`**, if there is a fix.
+- **Every Monday, everything is built again**, because Java and Linux get security updates too.
+
+Run published images instead of your own files:
+
+```bash
+IMAGES=ghcr.io/maheshkumar42/atlas VERSION=main docker compose --profile app up -d --no-build --pull always
+```
 
 ## Several copies of a service
 

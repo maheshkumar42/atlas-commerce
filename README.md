@@ -127,6 +127,8 @@ To run everything in containers instead:
 docker compose --profile app up -d --build
 ```
 
+[Published images](docs/services.md#published-images) also work, without building anything.
+
 To try two copies of the core and the catalog, add `--scale core=2 --scale catalog-service=2`.
 
 ## Test
