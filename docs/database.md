@@ -348,8 +348,8 @@ erDiagram
 
 There is no email address here. We look it up when we send.
 
-The schema `notifications` in the database of the core is the old copy. Nothing uses it any more,
-and a later version deletes it.
+If you upgraded from an older version, the schema `notifications` in the database of the core is the old
+copy. Nothing uses it, and `scripts/delete-old-copies.sh` deletes it.
 
 ## payments
 

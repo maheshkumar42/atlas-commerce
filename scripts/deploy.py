@@ -64,12 +64,12 @@ class Deployment:
             return version
         newest = {service: self.digest(service, "main") for service in SERVICES}
         branch = "origin/main" if self.known("origin/main") else "HEAD"
-        for commit in run("git", "rev-list", "--max-count", "50", branch, cwd=ROOT).split():
+        for commit in run("git", "rev-list", "--max-count", "300", branch, cwd=ROOT).split():
             try:
                 if all(self.digest(service, commit) == digest for service, digest in newest.items()):
                     return commit
             except RuntimeError:
-                # Nothing was published for this commit, for example because it changed only texts.
+                # Nothing was published for this commit, for example because only full runs of CI publish.
                 continue
         print('I do not know the commit of "main". Maybe "git fetch" helps.', file=sys.stderr)
         return version

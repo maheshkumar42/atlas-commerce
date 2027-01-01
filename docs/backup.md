@@ -109,4 +109,4 @@ Here, the backups are on the same computer as the databases, so a lost computer 
   them to the same time.
 - Stop all services first. Then run `scripts/after-restore.sql` in each database, and let the services skip the events
   in Kafka, as `skip_events` in `scripts/restore.py` does.
-- Practise it a few times each year, with a clock. CI does it after every change, but it does not know your data.
+- Practise it a few times each year, with a clock. CI does it every week, but it does not know your data.

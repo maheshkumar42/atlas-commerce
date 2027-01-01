@@ -31,7 +31,8 @@ the emails and the list of the payment provider. Every test ends with `check_boo
 - No event waits or was given up, and each customer got one confirmation.
 
 There are few of these tests, because they are slow and cannot say which line is wrong. A new rule needs
-a test of its service, and not one here. CI runs them after the tests of the services.
+a test of its service, and not one here. CI runs them every Monday, and when somebody starts
+a full run. After a risky change, run them on your computer.
 
 ## Rules
 

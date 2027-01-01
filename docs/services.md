@@ -125,12 +125,12 @@ Compose, clients get a 503 for a few seconds while a service restarts. [Kubernet
 
 ## Published images
 
-After all tests, CI publishes an image of every service, for Intel and ARM computers:
+A [full run](deployment.md#from-a-commit-to-production) of CI publishes an image of every service, for Intel and ARM computers:
 
 | Tag | Meaning |
 |---|---|
-| The ID of a commit | The whole of Atlas as it was then. Use this to deploy, and to go back |
-| `main` | The newest one. It can change at any time |
+| The ID of a commit | The whole of Atlas as it was then. Only commits with a full run have one. Use this to deploy, and to go back |
+| `main` | The newest one that passed a full run. It can be some days older than the code |
 
 - **Only changed services are built.** The others get another tag for the image they already have.
 - **Images with a known critical security problem do not become `main`**, if there is a fix.

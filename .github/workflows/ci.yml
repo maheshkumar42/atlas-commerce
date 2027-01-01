@@ -1,11 +1,13 @@
 name: CI
 
+# There are two kinds of runs:
+#   quick, for every push and pull request: the services that changed, contracts and alerts
+#   full, every Monday and with "Run workflow": also all services together, then publish the images
+#         and update a real cluster
 on:
   push:
     branches: [main]
   pull_request:
-  # Tests, builds and publishes all services, also unchanged ones. Every week, they get the security
-  # updates of Java and Linux this way.
   workflow_dispatch:
   schedule:
     - cron: "0 5 * * 1"
@@ -21,11 +23,10 @@ jobs:
       contents: read
       actions: read
     env:
-      # Empty for a push, by hand and by the schedule.
+      # Empty for a push, and in a full run, which tests all services.
       OLD_COMMIT: ${{ github.event.pull_request.base.sha }}
     outputs:
       services: ${{ steps.find.outputs.services }}
-      system: ${{ steps.find.outputs.system }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -41,9 +42,7 @@ jobs:
           echo "OLD_COMMIT=$commit" | tee -a "$GITHUB_ENV"
       - name: Find the services that changed
         id: find
-        run: |
-          echo "services=$(scripts/changed-services.sh "$OLD_COMMIT")" | tee -a "$GITHUB_OUTPUT"
-          echo "system=$(scripts/needs-system-tests.sh "$OLD_COMMIT")" | tee -a "$GITHUB_OUTPUT"
+        run: echo "services=$(scripts/changed-services.sh "$OLD_COMMIT")" | tee -a "$GITHUB_OUTPUT"
       - name: Check that contracts still fit running services
         run: scripts/check-contracts.py "$OLD_COMMIT"
       - name: Test the alerts
@@ -73,9 +72,8 @@ jobs:
         run: docker build --build-arg SERVICE=${{ matrix.service }} -t atlas-${{ matrix.service }} .
 
   system:
-    needs: [changes, service]
-    # Also if no service changed, for example after a change of compose.yaml.
-    if: ${{ !cancelled() && !failure() && needs.changes.outputs.system == 'true' }}
+    needs: service
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     name: all services together
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -99,8 +97,8 @@ jobs:
 
   # What gets the tag "main" here has passed every test, and can be deployed.
   publish:
-    needs: [changes, service, system]
-    if: ${{ !cancelled() && !failure() && needs.changes.outputs.system == 'true' && github.ref == 'refs/heads/main' }}
+    needs: system
+    if: github.ref == 'refs/heads/main'
     name: publish and test the update
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -123,7 +121,8 @@ jobs:
           password: ${{ github.token }}
       - name: Build what changed, look for security problems, and publish
         id: publish
-        run: scripts/publish-images.sh ${{ github.event_name != 'push' && '--all' || '' }}
+        # Every Monday also unchanged services, because they get the security updates of Java and Linux.
+        run: scripts/publish-images.sh ${{ github.event_name == 'schedule' && '--all' || '' }}
       # From the version that runs, so this also notices a change that the old version cannot stand.
       - name: Update a cluster from the last version while customers order
         if: steps.publish.outputs.published == 'true'

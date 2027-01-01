@@ -33,7 +33,14 @@ Delete the cluster and its data with `scripts/cluster.py stop`.
 
 ## From a commit to production
 
-1. CI tests the services that changed, and then all services together.
+Every push gets a quick run of CI, which tests the services that changed. Only a full run makes a new version. It
+starts every Monday, or with "Run workflow" on GitHub, or with this:
+
+```bash
+gh workflow run ci.yml
+```
+
+1. It tests each service, and then all services together.
 2. It publishes [images](services.md#published-images), and looks for known security problems.
 3. It installs the last version in a new cluster, and updates it while customers order. Then it tries a version
    that does not start, and the way back.

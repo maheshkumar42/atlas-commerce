@@ -98,5 +98,4 @@ the other services. A database trigger rejects edits and deletes.
 - The gateway counts requests, but the services do not. In Kubernetes, a network policy makes sure that
   only the gateway can be reached from outside.
 - The audit log grows forever. Old entries are not archived yet.
-- Grafana has no login, because only your own computer can reach it. In production, it needs one
-  (Phase 15).
+- Grafana has no login, because only your own computer can reach it. In production, it needs one.

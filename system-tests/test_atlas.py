@@ -80,8 +80,8 @@ class AtlasTests(unittest.TestCase):
         cls.atlas = run.Atlas(ROOT, LOGS)
         cls.addClassCleanup(cls.delete_atlas)
         cls.atlas.start()
-        cls.admin = cls.atlas.login("admin@example.com")
-        cls.employee = cls.hire()
+        cls.hire()
+        cls.sign_in()
         cls.category = cls.work("POST", "/categories", {"name": "Test"})["id"]
 
     @classmethod
@@ -95,14 +95,21 @@ class AtlasTests(unittest.TestCase):
         token = cls.atlas.customer("employee")
         user = json.loads(base64.urlsafe_b64decode(token.split(".")[1] + "=="))["sub"]
         roles = ["INVENTORY_MANAGER", "ORDER_MANAGER", "WAREHOUSE_MANAGER", "PAYMENT_ADMIN"]
-        run.call("PUT", f"/users/{user}/roles", {"roles": roles, "version": 0}, cls.admin)
-        return cls.atlas.login("customer-employee@example.com")
+        run.call("PUT", f"/users/{user}/roles", {"roles": roles, "version": 0},
+                 cls.atlas.login("admin@example.com"))
+
+    @classmethod
+    def sign_in(cls):
+        """Before each test, because access tokens end after 10 minutes, and all tests together take longer."""
+        cls.admin = cls.atlas.login("admin@example.com")
+        cls.employee = cls.atlas.login("customer-employee@example.com")
 
     @classmethod
     def work(cls, method, path, body=None):
         return run.call(method, path, body, cls.employee, {"Idempotency-Key": str(uuid.uuid4())})
 
     def setUp(self):
+        self.sign_in()
         warehouse = {"code": "TEST-" + uuid.uuid4().hex[:12].upper(), "name": self._testMethodName[:60]}
         self.warehouse = self.work("POST", "/warehouses", warehouse)["id"]
         self.stock = {}

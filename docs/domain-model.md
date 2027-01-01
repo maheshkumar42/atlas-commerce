@@ -44,16 +44,13 @@ flowchart TD
 - `orders` coordinates the purchase. Inventory, payments and fulfillment do not
   know about `orders`; they only store an order ID.
 - `orders` learns about progress by listening to their events.
-- `payments` and `fulfillment` are services of their own, which `orders` calls.
-- `catalog` is also a service of its own. The cart asks it for prices, and an order copies them from
-  the cart.
-- `inventory` is also a service of its own. An order asks it to hold, confirm, release and remove
-  units.
-- `notifications` is also a service of its own. It asks `identity` for the email address and `fulfillment` for the tracking
-  number when it sends an email, so it stores neither.
+- `cart`, `orders` and `reporting` run in the core. Every other module is a service of its own.
+- The cart asks `catalog` for prices, and an order copies them from the cart.
+- An order asks `inventory` to hold, confirm, release and remove units.
+- `notifications` asks `identity` for the email address and `fulfillment` for the tracking number when it
+  sends an email, so it stores neither.
 - `reporting` copies the stock numbers every 5 minutes instead of reading events.
-- `identity` is also a service of its own. It signs the access tokens, and every other service checks
-  them with its public key.
+- `identity` signs the access tokens, and every other service checks them with its public key.
 
 ## Important aggregates
 

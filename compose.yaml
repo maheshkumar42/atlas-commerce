@@ -1,9 +1,13 @@
-# Every service sends traces to Tempo and metrics to Prometheus, if these are true in .env.
+# What every service can do if it is true in .env: send traces to Tempo and metrics to Prometheus, and
+# show the documentation of its API.
 x-monitoring: &monitoring
   TRACING_ENABLED: ${TRACING_ENABLED:-false}
   TRACING_URL: http://tempo:4318/v1/traces
   METRICS_ENABLED: ${METRICS_ENABLED:-false}
   METRICS_URL: http://prometheus:9090/api/v1/otlp/v1/metrics
+  # The page with the documentation of the API. Only for your computer, and off in production.
+  SPRINGDOC_APIDOCS_ENABLED: ${API_DOCS:-false}
+  SPRINGDOC_SWAGGERUI_ENABLED: ${API_DOCS:-false}
 
 # The same for every part of Atlas.
 x-service: &service

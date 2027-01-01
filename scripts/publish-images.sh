@@ -1,10 +1,10 @@
 #!/bin/bash
-# Publishes the container images of the current commit. CI runs it after all tests.
+# Publishes the container images of the current commit. CI runs it after all tests of a full run.
 #
 #   IMAGES=ghcr.io/<owner>/atlas scripts/publish-images.sh [--all]
 #   IMAGES=ghcr.io/<owner>/atlas scripts/publish-images.sh --main
 #
-# Every commit gets a full set of images with its ID as the tag. Only services that changed since
+# Every published commit gets a full set of images with its ID as the tag. Only services that changed since
 # their last published image are built. The others get one more tag for the image they have.
 # "--all" builds everything, to get security updates of Java and Linux.
 #

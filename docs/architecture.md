@@ -2,27 +2,46 @@
 
 ## Overview
 
-Atlas started as a modular monolith: one application with strict internal
-boundaries, which publishes events to Kafka. Modules now become [services](services.md),
-one at a time. The core contains all that have not left yet:
+Atlas started as one application with strict internal boundaries. Six modules then became
+[services](services.md), one at a time, each for a reason. The core keeps what belongs together: the cart,
+the orders and the reports.
 
 ```mermaid
-flowchart LR
-    client[API client] --> gateway[Gateway] --> app
-    subgraph app[Core]
-        api[REST controllers] --> modules[Business modules]
-    end
-    modules --> db[(PostgreSQL<br/>one schema per module)]
-    app -- events from the outbox --> kafka[[Kafka]]
-    kafka -- events for reports --> app
-    modules -- internal API --> payments[Payment service]
-    modules -- internal API --> fulfillment[Fulfillment service]
-    modules -- internal API --> catalog[Catalog service]
-    modules -- internal API --> inventory[Inventory service]
-    app -- signs in --> identity[Identity service]
+flowchart TB
+    client[Clients] --> gateway[Gateway]
+    gateway --> core[Core<br/>cart, orders, reports]
+    gateway --> others[All other services]
+
+    core -- asks for prices --> catalog[Catalog]
+    core -- reserves stock --> inventory[Inventory]
+    core -- holds and takes money --> payment[Payment]
+    core -- requests parcels --> fulfillment[Fulfillment]
+    payment --> provider[Payment provider]
+
+    core -- events --> kafka[[Kafka]]
+    payment -- events --> kafka
     fulfillment -- events --> kafka
-    payments --> provider[Payment provider simulator<br/>separate process]
+    kafka -- events --> core
+    kafka -- events --> notification[Notification]
+    notification --> mail[Mail server]
+
+    identity[Identity<br/>signs all access tokens]
 ```
+
+Each service has its own PostgreSQL database, which no other service can read. The catalog also has a
+cache in Redis, and the gateway counts requests there. Every service checks access tokens itself, with the
+public key of the identity service. [Services](services.md) has a diagram with every connection.
+
+## The ideas that hold it together
+
+| Problem | Answer | Decision |
+|---|---|---|
+| An order needs five services, and no transaction covers them | A saga: small steps, each saved, repeatable and undoable. The order leads | [ADR-008](decisions.md#adr-008-let-orders-coordinate-the-purchase), [ADR-021](decisions.md#adr-021-finish-orders-from-their-saved-state) |
+| Two customers want the same item | One atomic update in the database decides | [ADR-011](decisions.md#adr-011-prevent-overselling-with-atomic-updates) |
+| The answer of the provider gets lost | Save the intent first, and ask again with the same key | [ADR-007](decisions.md#adr-007-treat-payments-as-a-remote-system) |
+| A change is saved, but its event gets lost | Save both in one transaction, and send the event afterwards | [ADR-026](decisions.md#adr-026-write-our-own-transactional-outbox) |
+| An event arrives twice | Remember the IDs of events | [ADR-028](decisions.md#adr-028-remember-event-ids-to-handle-each-event-once) |
+| One slow service makes all of them slow | Time limits, circuit breakers and a limit of waiting calls | [ADR-058](decisions.md#adr-058-one-broken-part-must-not-make-the-others-slow) |
 
 ## Module structure
 
@@ -37,7 +56,7 @@ com.atlascommerce
 ```
 
 - Other modules may use only types in a module's root package.
-- Spring Modulith checks this in an automated test.
+- Spring Modulith checks this in an automated test. A service with one module has the same structure.
 - Dependencies follow the context map and never form a cycle.
 - JPA entities are never returned from controllers or shared between modules.
 
@@ -91,7 +110,8 @@ sequenceDiagram
 
 Each save is a separate transaction. If the application stops at any point, a
 recovery job finds the unfinished order and continues from its saved state.
-[Order process](order-process.md) explains how a failed order is undone.
+[Order process](order-process.md) explains how a failed order is undone, and [scenarios](scenarios.md) shows what
+happens when an answer gets lost.
 
 ## Failure behavior
 
@@ -103,3 +123,5 @@ recovery job finds the unfinished order and continues from its saved state.
 | An event cannot be handled   | It becomes a dead letter. The next events continue.     |
 | Redis unavailable            | Reads fall back to PostgreSQL.                          |
 | Application restarts         | Recovery jobs resume unfinished work.                   |
+
+[Services](services.md#if-something-is-down) has the same for each service.

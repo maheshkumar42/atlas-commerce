@@ -3,9 +3,21 @@
 Add new decisions at the end. Do not rewrite an old one: mark it as superseded
 and link to its replacement.
 
+If you read only a few, take these:
+
+| Question | Decisions |
+|---|---|
+| Why did one application become eight? | 001, 037, 038, 042 |
+| How does an order survive every failure? | 008, 021, 022, 031, 032 |
+| How is money safe? | 007, 024, 025, 034, 065 |
+| How is stock never oversold? | 010, 011 |
+| How do services tell each other what happened? | 026, 027, 028, 029 |
+| What if a part is slow or down? | 049, 052, 058, 059 |
+| How does a new version reach customers? | 043, 062, 064, 066 |
+
 ## ADR-001: Start with a modular monolith
 
-- **Status:** Accepted
+- **Status:** Accepted, and done. ADR-037 began to split it into services
 - **Context:** The module boundaries are unproven, and one developer runs it.
 - **Decision:** Build one application with enforced module boundaries.
 - **Alternatives:** Microservices from the start; an unstructured monolith.
@@ -45,7 +57,7 @@ and link to its replacement.
 
 ## ADR-005: Add Kafka after the core flow works
 
-- **Status:** Accepted
+- **Status:** Accepted, and done: ADR-026 added Kafka
 - **Context:** Messaging adds duplicates, ordering problems and operating cost.
 - **Decision:** Start with in-process events. Add Kafka with an outbox in
   Phase 8.
@@ -236,7 +248,7 @@ and link to its replacement.
 
 ## ADR-021: Finish orders from their saved state
 
-- **Status:** Accepted
+- **Status:** Accepted. ADR-023 changed when the job runs
 - **Context:** Placing or cancelling an order changes several modules, and the
   application can stop between two steps.
 - **Decision:** Each step is saved on its own and is safe to repeat. The request
@@ -401,7 +413,7 @@ and link to its replacement.
 
 ## ADR-034: One ID for each attempt to take the money
 
-- **Status:** Accepted
+- **Status:** Accepted. Since ADR-065, the first ID follows from the order
 - **Context:** After a refusal, a manager can try again or cancel. An older attempt that is
   still running must not take the money after the cancellation.
 - **Decision:** The order saves an ID before each attempt. Repeating the same ID never starts
@@ -472,7 +484,7 @@ and link to its replacement.
 
 ## ADR-040: The core signs tokens with a private key
 
-- **Status:** Accepted
+- **Status:** Accepted. ADR-051 moved the signing to the identity service
 - **Context:** With HS256, everyone who can check a token can also create one. With several
   services, one stolen secret would open everything.
 - **Decision:** The core signs with a private RSA key (RS256) and publishes the public key. Each
@@ -510,7 +522,7 @@ and link to its replacement.
 
 ## ADR-043: One repository, but each service is deployed alone
 
-- **Status:** Accepted
+- **Status:** Accepted. ADR-062 changed what CI compares with, so a service that failed is tested again
 - **Context:** If services must be deployed together, we pay for microservices and get none of the
   benefit.
 - **Decision:** All services stay in one repository. CI finds out which ones a change affects, and
@@ -697,7 +709,7 @@ and link to its replacement.
 
 ## ADR-058: One broken part must not make the others slow
 
-- **Status:** Accepted
+- **Status:** Accepted. ADR-059 changed the circuit breaker
 - **Context:** A part that is frozen is worse than one that has stopped. Every request waits for it until
   the timeout, and soon all threads wait, also those that customers need for something else.
 - **Decision:** Every call to another service, the payment provider or Redis has a timeout, a circuit
@@ -744,7 +756,7 @@ and link to its replacement.
 
 ## ADR-061: A few tests run all services together
 
-- **Status:** Accepted
+- **Status:** Accepted. ADR-066 changed when CI runs them
 - **Context:** Every service is tested well, but alone. Nothing proved that they fit together, for example that
   one listens to the topic to which another one sends. The tests of outages needed somebody to read
   their results.
@@ -760,7 +772,7 @@ and link to its replacement.
 
 ## ADR-062: CI publishes only what passed every test
 
-- **Status:** Accepted. Replaces a part of ADR-043: a service that failed is now tested again with the next change.
+- **Status:** Accepted. ADR-066 changed when CI publishes. Replaces a part of ADR-043: a service that failed is now tested again with the next change.
 - **Context:** CI built images and threw them away. To deploy, somebody had to build them again, and could not
   know whether those files had passed the tests.
 - **Decision:** After all tests, CI publishes images to the registry of GitHub. Each commit has a full set, with
@@ -787,7 +799,7 @@ and link to its replacement.
 
 ## ADR-064: Kubernetes replaces one service after the other
 
-- **Status:** Accepted
+- **Status:** Accepted. ADR-066 changed when CI tries updates
 - **Context:** With Docker Compose, customers get errors for some seconds during every update, and a mistake in a
   new version stays until somebody notices it.
 - **Decision:** Atlas runs in Kubernetes. A small program replaces the services one by one, waits until each is
@@ -818,3 +830,16 @@ and link to its replacement.
   provider remembers keys only for a while, often a day. After that, the daily comparison with the
   provider finds what was done twice. A second attempt to take money after a refusal, and refunds, still
   have random keys. There, the provider refuses to return more than it took.
+
+## ADR-066: Quick tests for every push, all tests every week
+
+- **Status:** Accepted
+- **Context:** With all tests, images and an update in a cluster, CI took up to 29 minutes for a push. Nobody waits that
+  long, so a failure is noticed late anyway.
+- **Decision:** A push or pull request runs only the tests of the services that changed, and checks contracts and
+  alerts. That takes about 4 minutes. Everything else is a full run: every Monday, and by hand before a release.
+- **Alternatives:** Everything for every push, as before; a second workflow, which would repeat the same steps; running the
+  slow tests in parallel, which still takes as long as the slowest one.
+- **Consequences:** A problem between services can stay unnoticed for days. Contracts and the crash tests of each
+  service still find many of them at once. Published images are as old as the last full run. GitHub turns off the Monday run
+  if nothing happens in the repository for 60 days.
