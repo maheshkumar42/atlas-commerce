@@ -54,10 +54,19 @@ A correct password or a password reset clears the count of password checks.
   this.
 - Payment admins see payments and refund them, but never see a token.
 
+## Proxies
+
+With a proxy in front of the gateway, all requests seem to come from one address. Then set
+`FORWARD_HEADERS=native`, and `TRUSTED_PROXIES` to a regular expression with the addresses of the proxies. The
+gateway believes the header `X-Forwarded-For` only from them. Without this, it ignores the header.
+
+The proxy itself must see the real address too. In a cloud, this often needs
+`externalTrafficPolicy: Local` or the PROXY protocol.
+
 ## Containers
 
 - A service does not run as root, cannot get more rights, and cannot change its own files.
-- CI looks for known security problems in every image, and Dependabot proposes updates.
+- CI looks for known security problems in every image, and builds all images again every Monday.
 - Each image lists what is in it and how it was built, for example to find out later whether a library with
   a new problem is in use: `docker buildx imagetools inspect <image> --format '{{ json .SBOM }}'`
 
@@ -77,10 +86,8 @@ the other services. A database trigger rejects edits and deletes.
 - Two browser tabs that refresh at the same moment end the login.
 - Someone can block another person's login by guessing on purpose. The owner can
   still get in with a password reset.
-- If there is a proxy in front of the gateway, all users seem to share one IP address until we
-  configure the trusted proxy headers (Phase 15).
-- The gateway counts requests, but the services do not. In production, only the gateway may be
-  reachable from outside.
+- The gateway counts requests, but the services do not. In Kubernetes, a network policy makes sure that
+  only the gateway can be reached from outside.
 - The audit log grows forever. Old entries are not archived yet.
 - Grafana has no login, because only your own computer can reach it. In production, it needs one
   (Phase 15).

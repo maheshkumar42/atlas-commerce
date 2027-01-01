@@ -1,5 +1,13 @@
 server:
   port: ${GATEWAY_PORT:8080}
+  # Behind a proxy, such as the ingress of Kubernetes, all requests seem to come from the proxy. With
+  # "native", we read the real address from X-Forwarded-For, but only if a trusted proxy wrote it.
+  # Otherwise, anybody could pretend to have another address, and the rate limit would be useless.
+  forward-headers-strategy: ${FORWARD_HEADERS:none}
+  tomcat:
+    remoteip:
+      # A regular expression with the addresses of our proxies.
+      internal-proxies: ${TRUSTED_PROXIES:127\.0\.0\.1}
 
 spring:
   application:

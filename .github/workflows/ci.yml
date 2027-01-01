@@ -97,15 +97,17 @@ jobs:
           name: logs
           path: target/system-tests/*.log
 
-  # What is published here has passed every test, and can be deployed.
+  # What gets the tag "main" here has passed every test, and can be deployed.
   publish:
     needs: [changes, service, system]
     if: ${{ !cancelled() && !failure() && needs.changes.outputs.system == 'true' && github.ref == 'refs/heads/main' }}
-    name: publish images
+    name: publish and test the update
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     # Two at the same time could publish an old version last.
     concurrency: publish
+    env:
+      IMAGES: ghcr.io/${{ github.repository_owner }}/atlas
     permissions:
       contents: read
       packages: write
@@ -120,6 +122,21 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
       - name: Build what changed, look for security problems, and publish
-        env:
-          IMAGES: ghcr.io/${{ github.repository_owner }}/atlas
+        id: publish
         run: scripts/publish-images.sh ${{ github.event_name != 'push' && '--all' || '' }}
+      # From the version that runs, so this also notices a change that the old version cannot stand.
+      - name: Update a cluster from the last version while customers order
+        if: steps.publish.outputs.published == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          old=main
+          docker buildx imagetools inspect "$IMAGES-identity-service:main" >/dev/null || old=$GITHUB_SHA
+          # The cluster needs our login, in case the images are private.
+          printf 'configs: {ghcr.io: {auth: {username: "%s", password: "%s"}}}' \
+            "$GITHUB_ACTOR" "$GH_TOKEN" > "$RUNNER_TEMP/registries.yaml"
+          system-tests/test_deployment.py --images "$IMAGES" --old "$old" --new "$GITHUB_SHA" \
+            --registries "$RUNNER_TEMP/registries.yaml"
+      - name: Make it the newest version
+        if: steps.publish.outputs.published == 'true'
+        run: scripts/publish-images.sh --main

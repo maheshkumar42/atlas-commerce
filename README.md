@@ -129,6 +129,8 @@ docker compose --profile app up -d --build
 
 [Published images](docs/services.md#published-images) also work, without building anything.
 
+[Deployment](docs/deployment.md) explains how to run it in Kubernetes, and to update it without downtime.
+
 To try two copies of the core and the catalog, add `--scale core=2 --scale catalog-service=2`.
 
 ## Test
@@ -156,6 +158,7 @@ scripts/coverage.py --lines core
 - [Product requirements](docs/prd.md)
 - [Use cases](docs/use-cases.md)
 - [State machines](docs/state-machines.md)
+- [Deployment](docs/deployment.md)
 - [Domain model](docs/domain-model.md)
 - [Architecture](docs/architecture.md)
 - [Services](docs/services.md)

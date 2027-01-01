@@ -2,12 +2,14 @@
 # Publishes the container images of the current commit. CI runs it after all tests.
 #
 #   IMAGES=ghcr.io/<owner>/atlas scripts/publish-images.sh [--all]
+#   IMAGES=ghcr.io/<owner>/atlas scripts/publish-images.sh --main
 #
 # Every commit gets a full set of images with its ID as the tag. Only services that changed since
 # their last published image are built. The others get one more tag for the image they have.
 # "--all" builds everything, to get security updates of Java and Linux.
 #
-# The tag "main" moves last, and only if every image is there and has no known critical problem.
+# It fails if an image has a known critical security problem. Otherwise, CI tests the update to this
+# version. Only then, it uses "--main" to move that tag to this version.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -29,6 +31,13 @@ scan() {
     --volume atlas-grype:/db --env GRYPE_DB_CACHE_DIR=/db \
     "$grype_image" --only-fixed --fail-on critical "registry:$1"
 }
+
+if [ "${1:-}" = --main ]; then
+  for service in "${services[@]}"; do
+    docker buildx imagetools create --tag "$IMAGES-$service:main" "$IMAGES-$service:$commit"
+  done
+  exit
+fi
 
 revisions=()
 for service in "${services[@]}"; do
@@ -64,6 +73,5 @@ for service in ${built[@]+"${built[@]}"}; do
   scan "$IMAGES-$service:$commit"
 done
 
-for service in "${services[@]}"; do
-  docker buildx imagetools create --tag "$IMAGES-$service:main" "$IMAGES-$service:$commit"
-done
+# Tells CI that there is something to test.
+echo "published=true" >>"${GITHUB_OUTPUT:-/dev/null}"

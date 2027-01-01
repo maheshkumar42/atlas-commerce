@@ -1,0 +1,48 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fulfillment-service
+  labels: {app.kubernetes.io/name: fulfillment-service}
+spec:
+  selector:
+    matchLabels: {app.kubernetes.io/name: fulfillment-service}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: fulfillment-service}
+    spec:
+      containers:
+        - name: service
+          image: fulfillment-service
+          volumeMounts:
+            - name: secrets
+              mountPath: /run/secrets
+              readOnly: true
+      volumes:
+        - name: secrets
+          secret:
+            secretName: atlas
+            items:
+              - {key: DB_PASSWORD, path: DB_PASSWORD}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fulfillment-service
+  labels: {app.kubernetes.io/name: fulfillment-service}
+spec:
+  # The name leads to all copies, and the caller chooses one. See "Several copies of a service".
+  clusterIP: None
+  selector: {app.kubernetes.io/name: fulfillment-service}
+  ports:
+    - port: 8080
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: fulfillment-service
+  labels: {app.kubernetes.io/name: fulfillment-service}
+spec:
+  # When a computer of the cluster is emptied, one copy after the other moves.
+  maxUnavailable: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: fulfillment-service}

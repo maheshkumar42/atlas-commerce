@@ -1,0 +1,11 @@
+# Somebody forgot an address, so the second service that is replaced does not start.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../normal
+configMapGenerator:
+  - name: settings
+    namespace: atlas
+    behavior: merge
+    literals:
+      - IDENTITY_DB_URL=jdbc:postgresql://localhost:5432/identity

@@ -1,0 +1,54 @@
+# The only one that gets the private key. The others check access tokens with the public key.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: identity-service
+  labels: {app.kubernetes.io/name: identity-service}
+spec:
+  selector:
+    matchLabels: {app.kubernetes.io/name: identity-service}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: identity-service}
+    spec:
+      containers:
+        - name: service
+          image: identity-service
+          volumeMounts:
+            - name: secrets
+              mountPath: /run/secrets
+              readOnly: true
+      volumes:
+        - name: secrets
+          secret:
+            secretName: atlas
+            items:
+              - {key: DB_PASSWORD, path: DB_PASSWORD}
+              - {key: JWT_PRIVATE_KEY, path: JWT_PRIVATE_KEY}
+              - {key: CORE_SERVICE_SECRET, path: CORE_SERVICE_SECRET}
+              - {key: NOTIFICATION_SERVICE_SECRET, path: NOTIFICATION_SERVICE_SECRET}
+              - {key: ADMIN_EMAIL, path: ADMIN_EMAIL}
+              - {key: ADMIN_PASSWORD, path: ADMIN_PASSWORD}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: identity-service
+  labels: {app.kubernetes.io/name: identity-service}
+spec:
+  # The name leads to all copies, and the caller chooses one. See "Several copies of a service".
+  clusterIP: None
+  selector: {app.kubernetes.io/name: identity-service}
+  ports:
+    - port: 8080
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: identity-service
+  labels: {app.kubernetes.io/name: identity-service}
+spec:
+  # When a computer of the cluster is emptied, one copy after the other moves.
+  maxUnavailable: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: identity-service}

@@ -1,0 +1,63 @@
+# What is the same for all services.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: every-service
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  strategy:
+    rollingUpdate:
+      # First a new copy must be ready, and only then an old one stops.
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    spec:
+      # No service talks to Kubernetes.
+      automountServiceAccountToken: false
+      # Otherwise, Kubernetes adds variables such as CORE_PORT, which could look like our settings.
+      enableServiceLinks: false
+      # Longer than the two waits below together.
+      terminationGracePeriodSeconds: 50
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: service
+          envFrom:
+            - configMapRef: {name: settings}
+          ports:
+            - containerPort: 8080
+          # Time to create the database tables. After that, the other two take over.
+          startupProbe:
+            httpGet: {path: /actuator/health/liveness, port: 8080}
+            periodSeconds: 2
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /actuator/health/readiness, port: 8080}
+            periodSeconds: 3
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: {path: /actuator/health/liveness, port: 8080}
+            periodSeconds: 10
+            timeoutSeconds: 5
+          lifecycle:
+            preStop:
+              # The others learn within about 10 seconds that this copy leaves, and still call it
+              # until then. Afterwards, the service has up to 30 seconds to finish its requests.
+              # Most calls would also survive without this, because callers try another copy.
+              sleep: {seconds: 15}
+          resources:
+            requests: {cpu: 100m, memory: 400Mi}
+            # No limit for the CPU, because it only slows a service down while others do nothing.
+            limits: {memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

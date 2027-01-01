@@ -784,3 +784,18 @@ and link to its replacement.
   deploys needs them again.
 - **Consequences:** Somebody who really wants a service next to its database on one computer must write
   `127.0.0.1` instead of `localhost`. Our load test does this.
+
+## ADR-064: Kubernetes replaces one service after the other
+
+- **Status:** Accepted
+- **Context:** With Docker Compose, customers get errors for some seconds during every update, and a mistake in a
+  new version stays until somebody notices it.
+- **Decision:** Atlas runs in Kubernetes. A small program replaces the services one by one, waits until each is
+  ready, and takes everything back if one is not. Images are named by their content, so unchanged services do not
+  restart. Settings belong to a version like the program does. CI tries every update in a real cluster
+  while customers order, before a version becomes `main`.
+- **Alternatives:** Helm: a language of templates, for files that are almost the same everywhere. Argo CD, which
+  installs what is in Git by itself: better with many teams, but one more system to run. Two complete copies of
+  Atlas (blue and green): simple to switch, but needs twice the computers, and both share the databases anyway.
+- **Consequences:** An update of all services takes a few minutes. Every change of a database must also work with
+  the version before. We have no permanent cluster, because it costs money, so a person starts the last step.

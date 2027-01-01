@@ -25,7 +25,7 @@ while IFS= read -r file; do
     identity-service/*) identity=1 ;;
     notification-service/*) notification=1 ;;
     platform/* | test-support/* | contracts/*.json) core=1 notification=1 payment=1 fulfillment=1 catalog=1 inventory=1 identity=1 ;;
-    *.md | docs/* | monitoring/* | compose.yaml | .env.example | scripts/*) ;;
+    *.md | docs/* | monitoring/* | compose.yaml | .env.example | scripts/* | deploy/*) ;;
     # Tests of the whole of Atlas. See scripts/needs-system-tests.sh
     load-test/* | system-tests/*) ;;
     # Something for all of them, such as pom.xml, or something new that this list does not know.

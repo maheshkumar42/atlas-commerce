@@ -1,0 +1,18 @@
+# Databases and the rest, only to try Atlas. They have one copy and no backup. In production, use
+# managed ones, and write their addresses into settings.env.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: atlas-data
+
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - kafka.yaml
+  - others.yaml
+
+# The same files as on your computer.
+configMapGenerator:
+  - name: create-databases
+    files: [../../scripts/create-databases.sh]
+  - name: payment-simulator
+    files: [../../payment-simulator/PaymentSimulator.java]

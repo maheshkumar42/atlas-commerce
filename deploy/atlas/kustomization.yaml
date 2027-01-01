@@ -1,0 +1,29 @@
+# Everything that belongs to Atlas itself. scripts/deploy.py adds the images.
+#
+# It expects a secret with the name "atlas", and databases at the addresses in settings.env.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: atlas
+
+resources:
+  - namespace.yaml
+  - network.yaml
+  - gateway.yaml
+  - core.yaml
+  - notification-service.yaml
+  - payment-service.yaml
+  - fulfillment-service.yaml
+  - catalog-service.yaml
+  - inventory-service.yaml
+  - identity-service.yaml
+
+# A change gives this another name. So services restart when a setting changes, and the way back also
+# brings back the old settings.
+configMapGenerator:
+  - name: settings
+    envs: [settings.env]
+
+patches:
+  - path: every-service.yaml
+    target:
+      kind: Deployment

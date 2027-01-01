@@ -120,8 +120,8 @@ docker compose --profile app up -d --build --no-deps notification-service
 ```
 
 CI tests and builds only the services that changed since the last commit that passed. It also compares the
-contracts with the ones of that commit, and fails if a running service could no longer read them. While a service with
-only one copy restarts, clients get a 503 for a few seconds.
+contracts with the ones of that commit, and fails if a running service could no longer read them. With Docker
+Compose, clients get a 503 for a few seconds while a service restarts. [Kubernetes](deployment.md) avoids this.
 
 ## Published images
 
@@ -148,8 +148,8 @@ IMAGES=ghcr.io/maheshkumar42/atlas VERSION=main docker compose --profile app up 
 docker compose --profile app up -d --scale core=2 --scale catalog-service=2
 ```
 
-Every service can run in several copies, except that nothing shares the requests among several
-gateways yet. On your computer, two copies of the core and the catalog are enough to try it: each
+Every service can run in several copies. Several gateways need something in front that shares the requests,
+such as the ingress of [Kubernetes](deployment.md). On your computer, two copies of the core and the catalog are enough to try it: each
 copy needs a few hundred MB of memory.
 
 | Question | Answer |

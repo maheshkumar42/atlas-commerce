@@ -13,6 +13,7 @@
 | Crash | A service stops between any two steps | `OrderCrashTests` |
 | Several threads | Two people or servers do the same at the same moment | `StockApiTests` |
 | All services together | Whether they fit together, and whether the books balance after a crash | `system-tests/test_atlas.py` |
+| Update | Whether customers notice a new version, one that does not start, or the way back | `system-tests/test_deployment.py` |
 | Load and outages | Speed, and what customers notice, see [performance](performance.md) | `load-test/run.py` |
 
 Take the first kind in the list that can find the mistake. We use Mockito only when the real thing is
