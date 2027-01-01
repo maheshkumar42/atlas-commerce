@@ -5,8 +5,12 @@
 
 It starts its own copy of Atlas, plays nine short scenes, and deletes the copy. It needs Java 25,
 Python 3.12 and Docker with 3 GB of free memory, but no settings. docs/scenarios.md explains each scene.
+
+With "--dashboards", you can watch it in Grafana at http://localhost:23000. After the scenes, customers go on
+buying for 3 minutes, and the copy stays until you press Enter.
 """
 
+import argparse
 import collections
 import contextlib
 import pathlib
@@ -18,7 +22,7 @@ import uuid
 sys.dont_write_bytecode = True
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "system-tests"))
-from test_atlas import PROVIDER, AtlasTests, run, together, wait_until  # noqa: E402
+from test_atlas import LOGS, PROVIDER, AtlasTests, run, together, wait_until  # noqa: E402
 
 OUTBOXES = ["atlas", "payments", "fulfillment"]
 
@@ -45,9 +49,19 @@ class Demo(AtlasTests):
         found = run.call("GET", f"/authorizations?reference={order}", base=PROVIDER)
         return sum(payment["state"] != "VOIDED" for payment in found)
 
+    def busy_day(self):
+        print("\nNow customers keep buying for 3 minutes. Watch them at http://localhost:23000", flush=True)
+        self.open_shop()
+        run.shop(LOGS, 3, 180)
+        print("\nTo follow the first order through all services, choose Explore in Grafana, and search for:")
+        print(f'   {{ .order.id = "{self.first}" }}')
+        print("Then click the trace ID in the row of atlas-gateway.", flush=True)
+        input("Press Enter to delete the copy. ")
+
     def purchase(self):
         """A customer buys a shirt"""
         order = self.buy(self.sku)
+        self.first = order["id"]
         say(f"The order is {order['state']}: the stock is reserved, and the money is held, but not taken.")
         self.ship(order["id"])
         say("The warehouse packed it. Only then, Atlas took the money, and the parcel left.")
@@ -152,9 +166,15 @@ class Demo(AtlasTests):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--dashboards", action="store_true", help="shows everything in Grafana as well")
+    Demo.dashboards = parser.parse_args().dashboards
     try:
         Demo.setUpClass()
-        Demo().play()
+        demo = Demo()
+        demo.play()
         print("\nAll scenes went well. To see how many customers Atlas can serve, run load-test/run.py.")
+        if Demo.dashboards:
+            demo.busy_day()
     finally:
         Demo.doClassCleanups()

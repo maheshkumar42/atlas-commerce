@@ -74,7 +74,8 @@ def call(method, path, body=None, token=None, headers=None, base=GATEWAY):
 class Atlas:
     """A copy of Atlas that exists only during the test."""
 
-    def __init__(self, jars, folder, copies=0, cpus=0):
+    def __init__(self, jars, folder, copies=0, cpus=0, dashboards=False):
+        self.dashboards = dashboards
         self.copies = copies
         self.jars = jars
         self.folder = folder
@@ -114,7 +115,8 @@ class Atlas:
     def start(self):
         print("Starting Atlas ...", flush=True)
         self.docker("up", "--detach", "--wait",
-                    "postgres", "redis", "kafka", "mail", "payment-simulator", "prometheus")
+                    "postgres", "redis", "kafka", "mail", "payment-simulator", "prometheus",
+                    *(["tempo", "grafana"] if self.dashboards else []))
         # The others need its public key.
         self.start_service("identity-service")
         processes = [name for name in SERVICES if not self.copies or name not in IN_CONTAINERS]
@@ -154,7 +156,8 @@ class Atlas:
             "METRICS_ENABLED": "true",
             "METRICS_URL": "http://127.0.0.1:29090/api/v1/otlp/v1/metrics",
             "MANAGEMENT_OTLP_METRICS_EXPORT_STEP": "5s",
-            "TRACING_ENABLED": "false",
+            "TRACING_ENABLED": str(self.dashboards).lower(),
+            "TRACING_URL": "http://127.0.0.1:24318/v1/traces",
             # All customers of the test have the same IP address.
             "ATLAS_RATELIMIT_REQUESTSPERMINUTE": "100000000",
             "ATLAS_RATELIMIT_AUTHREQUESTSPERMINUTE": "100000000",

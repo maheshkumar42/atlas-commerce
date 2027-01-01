@@ -20,7 +20,10 @@ public class SharedTestConfiguration {
   @ServiceConnection
   KafkaContainer kafkaContainer() {
     return new KafkaContainer("apache/kafka-native:4.4.0")
-        .withEnv("KAFKA_AUTO_CREATE_TOPICS_ENABLE", "false");
+        .withEnv("KAFKA_AUTO_CREATE_TOPICS_ENABLE", "false")
+        // Testcontainers copies the start script into the container. Very rarely, Kafka runs it too
+        // early and stops with "Text file busy". The next container then works.
+        .withStartupAttempts(3);
   }
 
   @Bean

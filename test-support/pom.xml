@@ -5,7 +5,7 @@
     <parent>
         <groupId>com.atlascommerce</groupId>
         <artifactId>atlas-commerce</artifactId>
-        <version>0.0.1-SNAPSHOT</version>
+        <version>1.0.0</version>
     </parent>
     <artifactId>atlas-test-support</artifactId>
     <description>What the tests of every service need.</description>

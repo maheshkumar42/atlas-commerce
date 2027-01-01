@@ -19,6 +19,18 @@ With Java 25, Python 3.12 and Docker, this needs no settings:
 In 3 minutes, 100 customers fight for the last item, the answer of the payment provider gets lost, the order
 service crashes, and Kafka stops. [Scenarios](docs/scenarios.md) explains what happens, and why.
 
+To watch the same in Grafana, add `--dashboards`:
+
+![The dashboard during the demonstration: requests, orders and payments](docs/images/dashboard-1.png)
+
+![Further down: events, emails, and the inside of the services](docs/images/dashboard-2.png)
+
+Every order can be followed through all services:
+
+![The trace of one order: 32 steps in 7 services](docs/images/trace-1.png)
+
+![The same order as a graph](docs/images/trace-2.png)
+
 ## What it can do
 
 | Area | Capabilities |
@@ -161,6 +173,10 @@ also what did not work.
 
 What I would do next: archive old audit entries and events, read products from a copy of the database, and give
 refunds keys that survive a restore, as payments have.
+
+## License
+
+[MIT](LICENSE). The [changelog](CHANGELOG.md) tells how Atlas grew.
 
 ## Documentation
 

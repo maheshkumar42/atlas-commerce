@@ -5,7 +5,7 @@
     <parent>
         <groupId>com.atlascommerce</groupId>
         <artifactId>atlas-commerce</artifactId>
-        <version>0.0.1-SNAPSHOT</version>
+        <version>1.0.0</version>
     </parent>
     <artifactId>atlas-platform</artifactId>
     <description>Technical code that every service needs. Contains no business logic.</description>

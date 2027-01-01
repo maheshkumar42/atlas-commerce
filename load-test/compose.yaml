@@ -49,6 +49,11 @@ services:
   prometheus:
     mem_limit: 256m
     ports: !override ["127.0.0.1:29090:9090"]
+  # Only with "scripts/demo.py --dashboards".
+  tempo:
+    ports: !override ["127.0.0.1:24318:4318"]
+  grafana:
+    ports: !override ["127.0.0.1:23000:3000"]
   gateway:
     <<: *service
     build: !reset null

@@ -71,13 +71,15 @@ def together(actions):
 
 
 class AtlasTests(unittest.TestCase):
+    dashboards = False
+
     @classmethod
     def setUpClass(cls):
         shutil.rmtree(LOGS, ignore_errors=True)
         LOGS.mkdir(parents=True)
         # k6 runs as another user.
         LOGS.chmod(0o777)
-        cls.atlas = run.Atlas(ROOT, LOGS)
+        cls.atlas = run.Atlas(ROOT, LOGS, dashboards=cls.dashboards)
         cls.addClassCleanup(cls.delete_atlas)
         cls.atlas.start()
         cls.hire()
@@ -159,6 +161,15 @@ class AtlasTests(unittest.TestCase):
     def buy(self, sku):
         customer = self.customer()
         return self.order(customer, self.fill_cart(customer, sku))
+
+    def open_shop(self):
+        """Prepares what the customers of the load test need."""
+        skus = [self.product(1_000_000) for _ in range(5)]
+        self.stock.clear()  # k6 does not tell us what it ordered.
+        data = {"customers": [person.token for person in self.customers(40)], "skus": skus,
+                "products": [item["id"] for item in run.call("GET", "/products?size=20")["items"]],
+                "words": ["test"]}
+        (LOGS / "data.json").write_text(json.dumps(data))
 
     def state(self, order):
         return self.work("GET", f"/managed-orders/{order}")["state"]
@@ -432,12 +443,7 @@ class AtlasTests(unittest.TestCase):
 
     def test_a_normal_day_is_fast_enough(self):
         """Finds only big mistakes, because computers differ. load-test/run.py measures properly."""
-        skus = [self.product(1_000_000) for _ in range(5)]
-        self.stock.clear()  # k6 does not tell us what it ordered.
-        data = {"customers": [person.token for person in self.customers(40)], "skus": skus,
-                "products": [item["id"] for item in run.call("GET", "/products?size=20")["items"]],
-                "words": ["test"]}
-        (LOGS / "data.json").write_text(json.dumps(data))
+        self.open_shop()
         run.shop(LOGS, 3, 20)  # Java is slow at first.
 
         result = run.shop(LOGS, 3, 20)
