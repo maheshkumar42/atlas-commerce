@@ -73,7 +73,8 @@ Going back does not change the database back.
 
 ## In production
 
-- Use databases and a Kafka with several copies and backups, and write their addresses into `settings.env`.
+- Use databases and a Kafka with several copies, and write their addresses into `settings.env`. The databases
+  need [backups](backup.md#in-production) that can go back to any moment.
 - Create the secret `atlas` in the namespace `atlas`, for example from a password manager. `scripts/cluster.py`
   shows which values it needs.
 - Set `TRUSTED_PROXIES` to the addresses of your ingress, see [Security](security.md#proxies), and use HTTPS there.

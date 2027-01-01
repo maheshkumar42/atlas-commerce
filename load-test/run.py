@@ -102,7 +102,7 @@ class Atlas:
         self.compose = [
             "docker", "compose", "--project-name", "atlas-load-test", "--env-file", str(env),
             "--file", str(ROOT / "compose.yaml"), "--file", str(HERE / "compose.yaml"),
-            "--profile", "monitoring", "--profile", "app",
+            "--profile", "monitoring", "--profile", "app", "--profile", "backup",
         ]
 
     def docker(self, *command, **options):

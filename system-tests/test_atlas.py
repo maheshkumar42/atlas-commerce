@@ -12,6 +12,7 @@ the same ports.
 import base64
 import collections
 import concurrent.futures
+import datetime
 import json
 import pathlib
 import shutil
@@ -25,7 +26,8 @@ import uuid
 
 sys.dont_write_bytecode = True
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "load-test"))
+sys.path[:0] = [str(ROOT / "load-test"), str(ROOT / "scripts")]
+import restore  # noqa: E402
 import run  # noqa: E402
 
 LOGS = ROOT / "target/system-tests"
@@ -181,6 +183,34 @@ class AtlasTests(unittest.TestCase):
         query = urllib.parse.urlencode({"query": f"to:{customer.email}", "limit": 100})
         found = run.call("GET", "/search?" + query, base=MAIL)["messages"]
         return sorted(message["Subject"] for message in found)
+
+    # Backups
+
+    def make_backup(self):
+        self.atlas.docker("--profile", "backup", "up", "--detach", "--wait", "backup")
+        self.atlas.docker("exec", "-T", "backup", "backup", "now")
+
+    def sql(self, database, command):
+        return self.atlas.docker("exec", "-T", "postgres", "psql", "-v", "ON_ERROR_STOP=1", "-U", "atlas",
+                                 "-d", database, "-Atc", command).strip()
+
+    def kill(self, *services):
+        for service in services:
+            self.atlas.processes[service].kill()
+            self.atlas.processes[service].wait()
+
+    def restore(self, moment):
+        """Stops all services that still run, and starts all of them afterwards."""
+        for process in self.atlas.processes.values():
+            process.terminate()
+        for process in self.atlas.processes.values():
+            process.wait(60)
+        seconds = restore.Databases([*self.atlas.compose, "--profile", "restore"]).restore(moment)
+        print(f"(away for {seconds:.0f} s) ", end="", file=sys.stderr, flush=True)
+        for service in run.SERVICES:
+            self.atlas.start_service(service, wait=False)
+        for service in run.SERVICES:
+            self.atlas.wait_for(service)
 
     # What must be true at the end of every test
 
@@ -340,6 +370,57 @@ class AtlasTests(unittest.TestCase):
             self.atlas.docker("unpause", "payment-simulator")
 
         self.wait_for_state(order["id"], "FULFILLMENT_PENDING")
+        self.check_books()
+
+    def test_the_disk_of_the_databases_is_lost(self):
+        sku = self.product(50)
+        self.make_backup()
+        orders = [self.buy(sku)["id"] for _ in range(5)]
+        self.ship(orders[0])
+
+        self.atlas.docker("kill", "postgres")
+        self.atlas.docker("rm", "--force", "postgres")
+        run.subprocess.run(["docker", "volume", "rm", "atlas-load-test_postgres-data"], check=True,
+                           capture_output=True)
+        self.restore("latest")
+
+        self.assertEqual("SHIPPED", self.state(orders[0]), "not even the last change is lost")
+        self.ship(orders[1])
+        self.check_books()
+
+    def test_back_to_the_moment_before_a_mistake(self):
+        """What happened after this moment is forgotten by us, but not by Kafka and the provider."""
+        sku = self.product(50)
+        self.make_backup()
+        packed = self.buy(sku)["id"]
+        self.wait_for_state(packed, "FULFILLMENT_PENDING")
+        # Nobody has read the newest events yet, and one order has no payment yet.
+        self.kill("payment-service", "notification-service")
+        unpaid = self.buy(sku)["id"]
+        self.kill("core")
+        self.warehouse_work(packed, ("pick", None), ("pack", None))
+        wait_until("Kafka has all events", lambda: "0" == self.sql(
+            "fulfillment", "SELECT count(*) FROM platform.outbox_event WHERE sent_at IS NULL"))
+        moment = datetime.datetime.fromisoformat(self.sql("atlas", "SELECT clock_timestamp()"))
+
+        self.atlas.start_service("payment-service")
+        self.atlas.start_service("core")
+        self.wait_for_state(unpaid, "FULFILLMENT_PENDING")
+        self.wait_for_state(packed, "READY_TO_SHIP")
+        wait_until("the money is taken", lambda: "CAPTURED" == run.call(
+            "GET", f"/authorizations?reference={packed}", base=PROVIDER)[0]["state"])
+        forgotten = self.buy(sku)["id"]
+        self.sql("payments", "TRUNCATE payments.payment CASCADE")
+        self.restore(moment)
+
+        del self.orders[forgotten]
+        with self.assertRaises(urllib.error.HTTPError) as answer:
+            self.state(forgotten)
+        self.assertEqual(404, answer.exception.code)
+        # The provider has the money already, and must not take it again.
+        self.wait_for_state(packed, "READY_TO_SHIP")
+        wait_until("the parcel may leave", lambda: self.try_to_ship(packed))
+        self.wait_for_state(unpaid, "FULFILLMENT_PENDING")
         self.check_books()
 
     def test_a_normal_day_is_fast_enough(self):

@@ -164,6 +164,17 @@ The alert ends when the next comparison, at 4:00 UTC, finds nothing.
 2. If there was a long outage, send them again with `POST /api/v1/notifications/{id}/send-again`.
 3. If it is only one customer, the address is probably wrong.
 
+## BackupsFail
+
+**What customers notice:** nothing. But if the databases get lost now, so do the newest orders.
+
+1. Is it running? `docker compose ps backup`. Start it with `docker compose --profile backup up -d backup`.
+2. What does it say? `docker compose logs --tail 50 backup`. Often, the disk is full.
+3. Make a backup now: `docker compose exec backup backup now`. It says whether that works.
+
+If you no longer want backups, the alert ends a day after you have stopped them.
+[Backup](backup.md) explains how it works.
+
 ## DatabaseConnectionsBusy
 
 **What customers notice:** slow answers, and then errors.
@@ -171,6 +182,12 @@ The alert ends when the next comparison, at 4:00 UTC, finds nothing.
 1. Which queries are running? `docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -c "SELECT datname, state, now() - query_start AS time, left(query, 80) FROM pg_stat_activity WHERE state <> '"'idle'"' ORDER BY time DESC"'`
 2. Many short ones: there are more requests than usual. One long one: it probably blocks the others.
 3. Restarting the service frees its connections, and is safe.
+
+## When data is lost or wrong
+
+This is not an alert, because Atlas cannot know it. If the databases are gone, or a mistake changed a lot of
+them, go back to an earlier moment with [scripts/restore.py](backup.md#restore). For a few wrong rows, this is
+too much: everything that happened since then would be lost.
 
 ## Practise
 

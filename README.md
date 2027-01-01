@@ -127,6 +127,12 @@ To run everything in containers instead:
 docker compose --profile app up -d --build
 ```
 
+Save the databases all the time, and [go back](docs/backup.md) to any moment of the last week:
+
+```bash
+docker compose --profile backup up -d
+```
+
 [Published images](docs/services.md#published-images) also work, without building anything.
 
 [Deployment](docs/deployment.md) explains how to run it in Kubernetes, and to update it without downtime.
@@ -139,7 +145,7 @@ To try two copies of the core and the catalog, add `--scale core=2 --scale catal
 ./mvnw verify
 ```
 
-Test all services together, also while parts of Atlas crash. This takes about 5 minutes:
+Test all services together, also while parts of Atlas crash or a database is restored. This takes about 10 minutes:
 
 ```bash
 ./mvnw package -DskipTests && system-tests/test_atlas.py
@@ -167,6 +173,7 @@ scripts/coverage.py --lines core
 - [Emails and reports](docs/emails-and-reports.md)
 - [Observability](docs/observability.md)
 - [Runbooks](docs/runbooks.md)
+- [Backup](docs/backup.md)
 - [Decisions](docs/decisions.md)
 - [Development standards](CONTRIBUTING.md)
 - [Performance](docs/performance.md)

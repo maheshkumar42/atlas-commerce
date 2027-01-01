@@ -65,7 +65,26 @@ class Cluster:
         manifests = run("kubectl", "kustomize", "--load-restrictor", "LoadRestrictionsNone",
                         str(ROOT / "deploy/trial-data"))
         self.kubectl("apply", "--filename", "-", input=manifests)
-        self.kubectl("rollout", "status", "deployment", "--namespace", "atlas-data", "--timeout", "300s")
+        try:
+            self.kubectl("wait", "deployment", "--all", "--for", "condition=Available",
+                         "--namespace", "atlas-data", "--timeout", "300s")
+        except RuntimeError as error:
+            raise RuntimeError(f"Something did not start within 5 minutes:\n{self.reasons()}") from error
+
+    def reasons(self):
+        """What Kubernetes says about everything that does not run."""
+        found = [self.kubectl("get", "pods", "--all-namespaces", "--output", "wide"),
+                 self.kubectl("get", "events", "--all-namespaces", "--field-selector", "type=Warning",
+                              "--sort-by", ".lastTimestamp")[-5000:]]
+        for pod in json.loads(self.kubectl("get", "pods", "--namespace", "atlas-data", "--output", "json"))["items"]:
+            if not all(status["ready"] for status in pod["status"].get("containerStatuses", [{"ready": False}])):
+                name = pod["metadata"]["name"]
+                try:
+                    found.append(self.kubectl("logs", name, "--namespace", "atlas-data", "--tail", "20"))
+                except RuntimeError as error:
+                    # It never started, so it has no log.
+                    found.append(str(error))
+        return "\n".join(found)
 
     def save_kubeconfig(self):
         config = run("docker", "exec", self.name, "cat", "/etc/rancher/k3s/k3s.yaml")

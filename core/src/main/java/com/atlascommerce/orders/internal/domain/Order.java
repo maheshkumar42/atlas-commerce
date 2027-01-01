@@ -14,6 +14,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -178,8 +179,16 @@ public class Order extends BaseEntity {
     }
     if (state == OrderState.FULFILLMENT_PENDING) {
       moveTo(OrderState.READY_TO_SHIP, null);
-      captureAttempt = UUID.randomUUID();
+      captureAttempt = firstCaptureAttempt();
     }
+  }
+
+  /**
+   * Not random, so that it is the same again if we had to restore an older database. The provider
+   * then sees that it already has done this.
+   */
+  private UUID firstCaptureAttempt() {
+    return UUID.nameUUIDFromBytes((getId() + ":CAPTURE").getBytes(StandardCharsets.UTF_8));
   }
 
   /** The money is ours. Now the order waits for the carrier. */

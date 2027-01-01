@@ -3,6 +3,7 @@ package com.atlascommerce.payments.internal.domain;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -32,6 +33,15 @@ public record Operation(
     PENDING,
     SUCCEEDED,
     DECLINED
+  }
+
+  /**
+   * For what an order needs only once. The key always follows from the order, and is not random. So
+   * we ask with the same key if we had to restore an older database and forgot that we asked.
+   */
+  static Operation startOnce(UUID orderId, Type type) {
+    byte[] name = (orderId + ":" + type).getBytes(StandardCharsets.UTF_8);
+    return start(UUID.nameUUIDFromBytes(name), type);
   }
 
   static Operation start(UUID key, Type type) {

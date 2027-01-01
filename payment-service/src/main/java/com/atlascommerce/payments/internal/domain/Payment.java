@@ -66,7 +66,7 @@ public class Payment extends BaseEntity {
   public static Payment authorizing(UUID orderId, Money amount, String token) {
     var payment = new Payment(orderId, amount, PaymentState.AUTHORIZATION_PENDING);
     payment.token = token;
-    payment.operations.add(Operation.start(UUID.randomUUID(), Operation.Type.AUTHORIZE));
+    payment.operations.add(Operation.startOnce(orderId, Operation.Type.AUTHORIZE));
     return payment;
   }
 
@@ -88,7 +88,7 @@ public class Payment extends BaseEntity {
   public void startVoiding() {
     if (isHoldingMoney()) {
       moveTo(PaymentState.VOID_PENDING);
-      operations.add(Operation.start(UUID.randomUUID(), Operation.Type.VOID));
+      operations.add(Operation.startOnce(orderId, Operation.Type.VOID));
     }
   }
 

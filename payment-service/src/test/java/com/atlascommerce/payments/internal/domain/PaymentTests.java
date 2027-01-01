@@ -113,6 +113,21 @@ class PaymentTests {
   }
 
   @Test
+  void asksWithTheSameKeysAfterTheDatabaseForgotThePayment() {
+    var order = UUID.randomUUID();
+
+    assertThat(keys(order)).isEqualTo(keys(order)).doesNotHaveDuplicates();
+    assertThat(keys(order)).doesNotContainAnyElementsOf(keys(UUID.randomUUID()));
+  }
+
+  private static List<UUID> keys(UUID order) {
+    var payment = Payment.authorizing(order, AMOUNT, "tok_approved");
+    payment.succeeded(payment.getPendingOperation().orElseThrow().key(), "auth_1");
+    payment.startVoiding();
+    return payment.getOperations().stream().map(Operation::key).toList();
+  }
+
+  @Test
   void neverAssumesThatARefusedVoidReleasedTheMoney() {
     var payment = authorized();
     payment.startVoiding();

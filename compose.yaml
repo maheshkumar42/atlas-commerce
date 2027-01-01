@@ -15,11 +15,24 @@ x-service: &service
   cap_drop: [ALL]
   security_opt: [no-new-privileges:true]
 
+# Programs that make and restore backups. They need the same version of PostgreSQL.
+x-backup: &backup
+  image: postgres:18
+  entrypoint: [backup]
+  mem_limit: 512m
+  environment: &backup-settings
+    PGHOST: postgres
+    POSTGRES_USER: ${DB_USERNAME}
+    METRICS_ENABLED: ${METRICS_ENABLED:-false}
+    METRICS_URL: http://prometheus:9090/api/v1/otlp/v1/metrics
+  secrets: [DB_PASSWORD]
+
 services:
   postgres:
     image: postgres:18
-    # Each copy of a service needs 10, so this is enough for two copies of everything.
-    command: postgres -c max_connections=200
+    # Each copy of a service needs 10 connections, so 200 are enough for two copies of everything.
+    # The backup can be away until 512 MB have changed. Then it starts from the beginning.
+    command: postgres -c max_connections=200 -c wal_keep_size=512MB
     environment:
       POSTGRES_DB: atlas
       POSTGRES_USER: ${DB_USERNAME}
@@ -35,6 +48,34 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # Saves the databases all the time. docs/backup.md explains it.
+  # Start it with: docker compose --profile backup up -d
+  backup:
+    <<: *backup
+    profiles: [backup]
+    command: run
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *backup-settings
+      BACKUP_EVERY_SECONDS: ${BACKUP_EVERY_SECONDS:-86400}
+      BACKUPS_TO_KEEP: ${BACKUPS_TO_KEEP:-7}
+    volumes:
+      - ./scripts/backup.sh:/usr/local/bin/backup:ro
+      - ./scripts/after-restore.sql:/after-restore.sql:ro
+      - backups:/backups
+
+  # Runs only while scripts/restore.py needs it.
+  restore:
+    <<: *backup
+    profiles: [restore]
+    volumes:
+      - ./scripts/backup.sh:/usr/local/bin/backup:ro
+      - ./scripts/after-restore.sql:/after-restore.sql:ro
+      - backups:/backups
+      - postgres-data:/var/lib/postgresql
 
   redis:
     image: redis:8
@@ -353,6 +394,8 @@ secrets:
 
 volumes:
   alertmanager-data:
+  # In production, backups must be somewhere else than the databases.
+  backups:
   kafka-data:
   postgres-data:
   prometheus-data:

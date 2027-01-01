@@ -253,6 +253,45 @@ tests:
               description: For 15 minutes, at least 4 emails were always waiting.
               runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#emailswait
 
+  # The time starts at 0 here.
+  - name: The backup stops after 10 minutes
+    interval: 1m
+    input_series:
+      - series: atlas_backup_received{job="atlas-backup"}
+        values: 0+60x10 600x40
+      - series: atlas_backup_tested{job="atlas-backup"}
+        values: 0x50
+    alert_rule_test:
+      - eval_time: 24m
+        alertname: BackupsFail
+      - eval_time: 27m
+        alertname: BackupsFail
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: The databases have no good backup
+              description: The last one that works is 17m 0s old.
+              runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#backupsfail
+
+  - name: Changes are saved, but there is no new backup after the first one
+    interval: 10m
+    input_series:
+      - series: atlas_backup_received{job="atlas-backup"}
+        values: 0+600x200
+      - series: atlas_backup_tested{job="atlas-backup"}
+        values: 0x200
+    alert_rule_test:
+      - eval_time: 25h
+        alertname: BackupsFail
+      - eval_time: 27h
+        alertname: BackupsFail
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: The databases have no good backup
+              description: The last one that works is 1d 3h 0m 0s old.
+              runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#backupsfail
+
   - name: Emails are sent quickly
     interval: 15s
     input_series:

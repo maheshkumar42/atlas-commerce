@@ -70,6 +70,15 @@ The proxy itself must see the real address too. In a cloud, this often needs
 - Each image lists what is in it and how it was built, for example to find out later whether a library with
   a new problem is in use: `docker buildx imagetools inspect <image> --format '{{ json .SBOM }}'`
 
+## Backups
+
+A [backup](backup.md) contains everything: addresses, password hashes and all tokens. So whoever can read it
+needs the same trust as for the databases. In production, store it encrypted. The program that makes it has
+its own user, which can copy the files of PostgreSQL, but cannot change anything.
+
+After a restore, everybody has to sign in again. A logout that happened after that moment is forgotten, and a
+stolen login would work again.
+
 ## Audit log
 
 Every change to users, products, categories, promotions, warehouses, stock and shipments

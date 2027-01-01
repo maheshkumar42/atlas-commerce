@@ -799,3 +799,22 @@ and link to its replacement.
   Atlas (blue and green): simple to switch, but needs twice the computers, and both share the databases anyway.
 - **Consequences:** An update of all services takes a few minutes. Every change of a database must also work with
   the version before. We have no permanent cluster, because it costs money, so a person starts the last step.
+
+## ADR-065: All databases go back to the same moment
+
+- **Status:** Accepted
+- **Context:** Each service has its own database, but an order needs several of them. If one went back alone, a
+  parcel could exist without an order. Kafka and the payment provider cannot go back at all, so they know more
+  than we do after a restore.
+- **Decision:** One backup contains all databases, and every change after it, so they go back to the same
+  moment. We use only what PostgreSQL brings along. Each backup is restored once to test it. After a restore,
+  services skip all events in Kafka, and get those of the last day again from the databases. The keys for
+  holding, taking and releasing money follow from the order and are no longer random. So we ask the provider with
+  the same key as before, and it does nothing twice.
+- **Alternatives:** One `pg_dump` for each database every night: simple, but a day of orders would be lost, and the
+  databases would not fit together. Tools such as WAL-G: they can store backups in a cloud, which we do not
+  need here, but are one more thing to learn. Going back in Kafka as well: it cannot delete only its newest events.
+- **Consequences:** The databases must stay on one server, or must go back to the same time together. A
+  provider remembers keys only for a while, often a day. After that, the daily comparison with the
+  provider finds what was done twice. A second attempt to take money after a refusal, and refunds, still
+  have random keys. There, the provider refuses to return more than it took.

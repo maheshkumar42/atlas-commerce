@@ -82,6 +82,19 @@ groups:
           description: 'They are older than 5 minutes and have a problem.'
           runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#ordersstuck
 
+      # Both numbers are times. After a day without any number, somebody has turned the backup off.
+      - alert: BackupsFail
+        expr: |
+          time() - max(last_over_time(atlas_backup_received[1d])) > 15 * 60
+            or time() - max(last_over_time(atlas_backup_tested[1d])) > 26 * 3600
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'The databases have no good backup'
+          description: 'The last one that works is {{ $value | humanizeDuration }} old.'
+          runbook: https://github.com/maheshkumar42/atlas-commerce/blob/main/docs/runbooks.md#backupsfail
+
       - alert: EventsDoNotReachKafka
         expr: |
           max by (job) (atlas_outbox_delay_seconds) > 60
