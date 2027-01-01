@@ -741,3 +741,19 @@ and link to its replacement.
   changes. Mutation testing in CI, which breaks the code automatically: with real databases, it
   would take hours.
 - **Consequences:** Coverage can go down without anybody noticing. Then the next look at the list finds it.
+
+## ADR-061: A few tests run all services together
+
+- **Status:** Accepted
+- **Context:** Every service is tested well, but alone. Nothing proved that they fit together, for example that
+  one listens to the topic to which another one sends. The tests of outages needed somebody to read
+  their results.
+- **Decision:** Eight tests start all services, and use Atlas like people do. They cover the way of an order,
+  a rush for the last items, repeated clicks, a crash of each service with a part in orders, an outage of
+  Kafka and of the payment provider, and the speed. After each one, the books must balance. They are
+  written in Python, because they share the private copy of Atlas with the load test.
+- **Alternatives:** JUnit with Testcontainers: the code that starts and configures Atlas would exist twice. A
+  shared test environment: tests disturb each other, and nobody can crash a service there. Many such
+  tests: each takes seconds to minutes, and a failure can have many causes.
+- **Consequences:** CI takes several minutes longer after a change of code. The limits for the speed are
+  generous, so they find only big mistakes.

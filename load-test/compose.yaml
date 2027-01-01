@@ -40,7 +40,7 @@ services:
       KAFKA_ADVERTISED_LISTENERS: HOST://localhost:29092,INTERNAL://kafka:19092
   mail:
     mem_limit: 128m
-    ports: !override ["127.0.0.1:21025:1025"]
+    ports: !override ["127.0.0.1:21025:1025", "127.0.0.1:28025:8025"]
   payment-simulator:
     mem_limit: 256m
     ports: !override ["127.0.0.1:28090:8090"]

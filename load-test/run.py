@@ -66,7 +66,8 @@ def call(method, path, body=None, token=None, headers=None, base=GATEWAY):
             content = answer.read()
             return json.loads(content) if content else None
     except urllib.error.HTTPError as error:
-        error.msg = f"{method} {path}: {error.read().decode()[:300]}"
+        with error:
+            error.msg = f"{method} {path}: {error.read().decode()[:300]}"
         raise
 
 
@@ -161,12 +162,13 @@ class Atlas:
             if database:
                 url = "DB_URL" if other == "core" else other.split("-")[0].upper() + "_DB_URL"
                 env[url] = f"jdbc:postgresql://localhost:25432/{database}"
-        log = open(self.folder / f"{name}.log", "w")
-        self.processes[name] = subprocess.Popen(
-            # The same memory every time, so that results can be compared.
-            ["java", "-Xms256m", "-Xmx256m", "-jar", str(self.jar(name))],
-            env=env, cwd=self.folder, stdout=log, stderr=subprocess.STDOUT,
-        )
+        # Adds to the log of an earlier start.
+        with open(self.folder / f"{name}.log", "a") as log:
+            self.processes[name] = subprocess.Popen(
+                # The same memory every time, so that results can be compared.
+                ["java", "-Xms256m", "-Xmx256m", "-jar", str(self.jar(name))],
+                env=env, cwd=self.folder, stdout=log, stderr=subprocess.STDOUT,
+            )
         if wait:
             self.wait_for(name)
 
@@ -265,7 +267,9 @@ def shop(folder, orders, seconds, copies=0):
     if copies:
         network, gateway = ["--network", "atlas-load-test_default"], "http://gateway:8080"
     else:
-        network, gateway = [], "http://host.docker.internal:28080"
+        # Docker on Linux does not know this name.
+        network = ["--add-host", "host.docker.internal:host-gateway"]
+        gateway = "http://host.docker.internal:28080"
     output = subprocess.run(
         [
             "docker", "run", "--rm", "--memory", "512m", *network,

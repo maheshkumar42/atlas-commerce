@@ -135,6 +135,12 @@ To try two copies of the core and the catalog, add `--scale core=2 --scale catal
 ./mvnw verify
 ```
 
+Test all services together, also while parts of Atlas crash. This takes about 5 minutes:
+
+```bash
+./mvnw package -DskipTests && system-tests/test_atlas.py
+```
+
 See which code the tests never run:
 
 ```bash

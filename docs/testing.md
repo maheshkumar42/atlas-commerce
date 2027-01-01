@@ -12,12 +12,24 @@
 | Contract | What services send each other, see [contracts](../contracts/README.md) | `PaymentContractTests` |
 | Crash | A service stops between any two steps | `OrderCrashTests` |
 | Several threads | Two people or servers do the same at the same moment | `StockApiTests` |
+| All services together | Whether they fit together, and whether the books balance after a crash | `system-tests/test_atlas.py` |
 | Load and outages | Speed, and what customers notice, see [performance](performance.md) | `load-test/run.py` |
 
 Take the first kind in the list that can find the mistake. We use Mockito only when the real thing is
 hard to break, because a mock always does what its author expects.
 
-No automated test runs all services together yet.
+## All services together
+
+`system-tests/test_atlas.py` starts a private copy of Atlas, and uses only what people can use: the API,
+the emails and the list of the payment provider. Every test ends with `check_books()`:
+
+- Every order has ended, and nobody has to help.
+- The provider holds or took the money of each valid order exactly once, and of no other.
+- The stock numbers fit the orders.
+- No event waits or was given up, and each customer got one confirmation.
+
+There are few of these tests, because they are slow and cannot say which line is wrong. A new rule needs
+a test of its service, and not one here. CI runs them after the tests of the services.
 
 ## Rules
 
